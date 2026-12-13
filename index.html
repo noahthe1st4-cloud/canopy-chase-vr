@@ -161,7 +161,12 @@ addBox(0, -0.5, 0, 2*MX + 2, 1, 2*MZ + 22, 'floor');
 const OPEN_STORES = [[-26, 1, 'GAME VAULT', 'arcade'], [-8, 1, 'TOY BARN', 'shop'], [8, 1, 'BOOK NOOK', 'shop'], [26, 1, 'SOUND SHACK', 'shop'], [-17, -1, 'PET CORNER', 'shop'], [0, 1, 'ACCESSORIES', 'acc'], [17, -1, 'JEANS DEPOT', 'racks']];
 const DOOR_H = 3.4, SD = 7.5;   // store doorway height, store depth
 // outer walls, with doorways cut into the ground floor (the south wall also has the opening into the spawn store)
-addBox(-MX - 0.25, TOP/2, 0, 0.5, TOP, 2*MZ, 'wall'); addBox(MX + 0.25, TOP/2, 0, 0.5, TOP, 2*MZ, 'wall');
+// the end walls. Each hides a way into a secret room: a gap at the top of the west wall, up on the north walkway,
+// and a low hole at the foot of the east wall, halfway along (see SECRETS below)
+addBox(-MX - 0.25, TOP/2, (18.9 - MZ)/2, 0.5, TOP, 18.9 + MZ, 'wall'); addBox(-MX - 0.25, TOP/2, (20.1 + MZ)/2, 0.5, TOP, MZ - 20.1, 'wall');
+addBox(-MX - 0.25, UP/2, 19.5, 0.5, UP, 1.2, 'wall'); addBox(-MX - 0.25, (UP + 1.2 + TOP)/2, 19.5, 0.5, TOP - UP - 1.2, 1.2, 'wall');
+addBox(MX + 0.25, TOP/2, (-MZ - 0.6)/2, 0.5, TOP, MZ - 0.6, 'wall'); addBox(MX + 0.25, TOP/2, (MZ + 0.6)/2, 0.5, TOP, MZ - 0.6, 'wall');
+addBox(MX + 0.25, (1.1 + TOP)/2, 0, 0.5, TOP - 1.1, 1.2, 'wall');
 function wallWithDoors(z, doors) {
   doors.sort((p, q) => p[0] - q[0]);
   let x0 = -MX;
@@ -180,7 +185,11 @@ const coinSpots = [], arcadeScreens = [];
 for (const [cx, side, , kind] of OPEN_STORES) {
   const zf = side*(MZ + 0.5), zb = side*(MZ + 0.5 + SD), zc = (zf + zb)/2, at = d => side*(MZ + 0.5 + d);
   addBox(cx - 3.75, 2.25, zc, 0.3, 4.5, SD, 'wall'); addBox(cx + 3.75, 2.25, zc, 0.3, 4.5, SD, 'wall');
-  addBox(cx, 2.25, zb + side*0.15, 7.8, 4.5, 0.3, 'wall');
+  if (kind === 'arcade') {              // a broken panel low in the back wall, between the counter and the shelves: a way into a secret room
+    const hx0 = cx + 1.9, hx1 = cx + 2.8, wz = zb + side*0.15;
+    addBox((cx - 3.9 + hx0)/2, 2.25, wz, hx0 - cx + 3.9, 4.5, 0.3, 'wall'); addBox((hx1 + cx + 3.9)/2, 2.25, wz, cx + 3.9 - hx1, 4.5, 0.3, 'wall');
+    addBox((hx0 + hx1)/2, (1.1 + 4.5)/2, wz, hx1 - hx0, 4.5 - 1.1, 0.3, 'wall');
+  } else addBox(cx, 2.25, zb + side*0.15, 7.8, 4.5, 0.3, 'wall');
   addBox(cx, 4.35, zc, 7.8, 0.3, SD + 0.6, 'slab');
   for (const sx of [-1, 1]) {           // wall shelving
     const x = cx + sx*3.2, z = (at(1.2) + at(SD - 0.4))/2, len = SD - 1.6;
@@ -281,6 +290,22 @@ const gateBox = addBox(0, 1.75, -MZ - 0.25, 4, 3.5, 0.24, 'gate');   // its bott
 addBox(0, 1.75, -MZ - 0.25, 4, 3.5, 0.6, 'monwall').mon = true;
 // a little stand by the computer, where a dummy shows off the cosmetic you're wearing
 addBox(1.65, 0.45, -29.4, 0.5, 0.9, 0.5, 'wood');
+// ---------- three secret rooms, off the edges of the mall. Finding each one the first time is worth mutagen ----------
+const SECRETS = [
+  { id: 'nest', name: 'THE NEST', x0: MX + 0.5, x1: MX + 6, z0: -3, z1: 3, top: 2.6, spot: new V3(MX + 4.6, 0.35, 0) },
+  { id: 'crow', name: "THE CROW'S NEST", x0: -MX - 6, x1: -MX - 0.5, z0: 16.5, z1: 22.5, top: UP + 2.6, spot: new V3(-MX - 4.5, UP + 0.4, 21.6) },
+  { id: 'back', name: 'THE BACK ROOM', x0: -28, x1: -22.8, z0: MZ + SD + 0.8, z1: MZ + SD + 5, top: 2.9, spot: new V3(-27.3, 0.35, MZ + SD + 2.5) }
+];
+for (const S of SECRETS) {
+  const cx = (S.x0 + S.x1)/2, cz = (S.z0 + S.z1)/2, w = S.x1 - S.x0, d = S.z1 - S.z0, fy = S.id === 'crow' ? UP : 0, h = S.top - fy;
+  addBox(cx, fy - 0.2, cz, w + 0.6, 0.4, d + 0.6, 'dark');                          // floor
+  addBox(cx, S.top + 0.15, cz, w + 1, 0.3, d + 1, 'slab');                           // ceiling
+  if (S.id !== 'back') addBox(cx, fy + h/2, S.z0 - 0.25, w + 1, h, 0.5, 'wall');   // (the back room's front is the arcade's back wall)
+  addBox(cx, fy + h/2, S.z1 + 0.25, w + 1, h, 0.5, 'wall');
+  if (S.id === 'nest') addBox(S.x1 + 0.25, fy + h/2, cz, 0.5, h, d, 'wall');
+  else if (S.id === 'crow') addBox(S.x0 - 0.25, fy + h/2, cz, 0.5, h, d, 'wall');
+  else { addBox(S.x0 - 0.25, fy + h/2, cz, 0.5, h, d, 'wall'); addBox(S.x1 + 0.25, fy + h/2, cz, 0.5, h, d, 'wall'); }
+}
 // the Be the Monster pedestal (drawn as an octagon further down)
 const PED = { x: -2.6, z: -26.2, top: 1.14 };
 addBox(PED.x, PED.top/2, PED.z, 1.3, PED.top, 1.3, 'pedestal');
@@ -568,8 +593,8 @@ function labelSprite(text, color = '#e8e0d0', bg = 'rgba(12,11,13,.8)', level = 
   x.textAlign = 'center'; x.textBaseline = 'middle';
   let cx = 128, room = 236;
   if (level) {   // a green level badge on the left
-    x.fillStyle = level >= 50 ? '#ffd24a' : level >= 20 ? '#3fdc2a' : '#1f7a2a'; x.beginPath(); x.roundRect(8, 9, 66, 46, 23); x.fill();
-    x.fillStyle = level >= 50 ? '#3a2800' : '#ffffff'; x.font = '900 26px Nunito, sans-serif'; x.fillText(String(level), 41, 34);
+    x.fillStyle = stageOf(level)[2]; x.beginPath(); x.roundRect(8, 9, 66, 46, 23); x.fill();
+    x.fillStyle = '#10101a'; x.font = '900 26px Nunito, sans-serif'; x.fillText(String(level), 41, 34);
     cx = 162; room = 170;
   }
   let fs = 34; x.font = `800 ${fs}px Nunito, sans-serif`;
@@ -693,6 +718,7 @@ function buildBody(g, color) {
     // the model faces +Z with its origin mid-body: turn it to face -Z and put its head at the avatar origin
     m.scale.setScalar(GK); m.rotation.y = Math.PI; m.position.set(0, -38*GK, 44*GK);
     body.add(m);
+    u.mats = mats;
     u.tint = c => { u.lastTint = c; mats.forEach(mt => { if (mt.emissive) { mt.emissive.set(u.isMon ? '#3a0000' : c); mt.emissiveIntensity = u.isMon ? 0.35 : 0.3; mt.color.set(u.isMon ? '#2a2424' : '#ffffff'); } }); };
     for (const s of [-1, 1]) {
       const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff1a10' }));
@@ -1109,7 +1135,9 @@ function thud() { if (ac) tone('sine', 90, 35, ac.currentTime, 0.25, 0.35); }
 // ---------- cosmetics: bought with coins in the ACCESSORIES store, saved on this headset ----------
 const COSMETICS = [null,
   { n: 'BEANIE', c: 2 }, { n: 'PARTY HAT', c: 3 }, { n: 'FLOWER', c: 4 }, { n: 'TOP HAT', c: 6 }, { n: 'SHADES', c: 6 },
-  { n: 'HORNS', c: 8 }, { n: 'CANDLE', c: 10 }, { n: 'HALO', c: 12 }, { n: 'CROWN', c: 20 }];
+  { n: 'HORNS', c: 8 }, { n: 'CANDLE', c: 10 }, { n: 'HALO', c: 12 }, { n: 'CROWN', c: 20 },
+  { n: 'VOID HALO', c: 25, lv: 50 }, { n: 'ORBIT EYES', c: 25, lv: 50 }, { n: 'GLITCH CROWN', c: 30, lv: 50 }];   // the last three: ANOMALY stage only
+let EYE_TEX = null;
 // The gorilla head, measured: crown peaks at y 0.22 (z 0), the dome is about 0.18 high at its sides (x ±0.08),
 // it's about 0.20 wide at y 0.12, the brow juts forward to z -0.128 at y 0.08 and the eyes sit just under it.
 const HEAD_TOP = new V3(0, 0, 0);
@@ -1255,6 +1283,33 @@ function makeCosmetic(i) {
     add(new THREE.SphereGeometry(0.088, 20, 8, 0, Math.PI*2, 0, Math.PI/2), lam('#7a0a1a', '#2a0006', 0.4), 0, 0.01, 0, 0, 0, 0, c).scale.set(1, 0.7, 1);
     add(new THREE.SphereGeometry(0.014, 10, 8), gold, 0, 0.075, 0, 0, 0, 0, c);
     add(new THREE.BoxGeometry(0.006, 0.03, 0.006), gold, 0, 0.098, 0, 0, 0, 0, c); add(new THREE.BoxGeometry(0.022, 0.006, 0.006), gold, 0, 0.1, 0, 0, 0, 0, c);
+  } else if (i === 10) {  // ANOMALY: VOID HALO. A black ring with violet shards orbiting it, each bobbing on its own
+    const h = sub(0, 0.3, 0.01);
+    add(new THREE.TorusGeometry(0.1, 0.012, 8, 40), shiny('#08060c', '#b45aff', 120, '#12041e'), 0, 0, 0, Math.PI/2, 0, 0, h);
+    add(new THREE.TorusGeometry(0.1, 0.03, 8, 40), new THREE.MeshBasicMaterial({ color: '#b45aff', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }), 0, 0, 0, Math.PI/2, 0, 0, h);
+    const ring = new THREE.Group(); h.add(ring); const shards = [];
+    for (let k = 0; k < 8; k++) { const s = add(new THREE.OctahedronGeometry(0.018, 0), new THREE.MeshBasicMaterial({ color: k % 2 ? '#d090ff' : '#7a2aff' }), 0, 0, 0, 0, 0, 0, ring); s.scale.set(0.6, 1.6, 0.6); shards.push(s); }
+    const ph = Math.random()*10;
+    g.userData.anim = t => { ring.rotation.y = t*1.2; shards.forEach((s, k) => { const a = k/8*Math.PI*2; s.position.set(Math.cos(a)*0.13, Math.sin(t*3 + k + ph)*0.02, Math.sin(a)*0.13); s.rotation.y = t*3 + k; }); h.position.y = 0.3 + Math.sin(t*1.7 + ph)*0.012; };
+  } else if (i === 11) {  // ANOMALY: ORBITING EYES. Three eyes circle your head, glancing about and blinking
+    if (!EYE_TEX) EYE_TEX = canvasTex(64, 64, (x) => { x.fillStyle = '#f4ecd8'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#2aa0ff'; x.beginPath(); x.arc(32, 32, 13, 0, 7); x.fill(); x.fillStyle = '#05050a'; x.beginPath(); x.arc(32, 32, 6, 0, 7); x.fill(); x.strokeStyle = '#d03040'; for (let k = 0; k < 9; k++) { const a = k*0.7; x.beginPath(); x.moveTo(32 + Math.cos(a)*31, 32 + Math.sin(a)*31); x.lineTo(32 + Math.cos(a)*18, 32 + Math.sin(a)*18); x.stroke(); } });
+    const orb = sub(0, 0.12, 0.01), eyes = [];
+    for (let k = 0; k < 3; k++) { const e = new THREE.Group(); orb.add(e); const ball = add(new THREE.SphereGeometry(0.028, 16, 12), new THREE.MeshBasicMaterial({ map: EYE_TEX }), 0, 0, 0, 0, -Math.PI/2, 0, e); const lid = add(new THREE.SphereGeometry(0.03, 12, 8, 0, Math.PI*2, 0, Math.PI/2), lam('#3a2030', '#200010', 0.4), 0, 0, 0, 0, 0, 0, e); lid.scale.y = 0.05; eyes.push({ e, ball, lid, ph: Math.random()*10 }); }
+    g.userData.anim = t => eyes.forEach((E, k) => {
+      const a = t*0.9 + k/3*Math.PI*2; E.e.position.set(Math.cos(a)*0.2, Math.sin(t*1.3 + k)*0.05, Math.sin(a)*0.2);
+      E.e.rotation.y = -a + Math.sin(t*2 + E.ph)*0.8; E.e.rotation.x = Math.sin(t*1.7 + E.ph)*0.4;
+      const blink = (t + E.ph) % 3.5 < 0.15; E.lid.scale.y = blink ? 2 : 0.05;
+    });
+  } else if (i === 12) {  // ANOMALY: GLITCH CROWN. A crown of cubes that can't hold still or decide on a colour
+    const c = sub(0, 0.19, 0.012), cubes = [];
+    for (let k = 0; k < 10; k++) { const a = k/10*Math.PI*2, tall = k % 2 ? 0.03 : 0.06; const m = add(new THREE.BoxGeometry(0.03, tall, 0.03), new THREE.MeshBasicMaterial({ color: '#4affff' }), Math.cos(a)*0.095, tall/2, Math.sin(a)*0.095, 0, -a, 0, c); cubes.push({ m, x: Math.cos(a)*0.095, y: tall/2, z: Math.sin(a)*0.095 }); }
+    const band = add(new THREE.TorusGeometry(0.095, 0.006, 4, 24), new THREE.MeshBasicMaterial({ color: '#ff3aff' }), 0, 0, 0, Math.PI/2, 0, 0, c);
+    g.userData.anim = t => {
+      const glitch = Math.random() < 0.08;
+      c.position.x = glitch ? (Math.random() - 0.5)*0.04 : 0;
+      cubes.forEach((q, k) => { const j = glitch || Math.random() < 0.05 ? 0.012 : 0; q.m.position.set(q.x + (Math.random() - 0.5)*j, q.y + (Math.random() - 0.5)*j, q.z + (Math.random() - 0.5)*j); q.m.material.color.set(Math.floor(t*6 + k) % 3 === 0 ? '#ff3aff' : (glitch ? '#ffffff' : '#4affff')); });
+      band.material.color.set(glitch ? '#ffffff' : '#ff3aff');
+    };
   }
   if (g.userData.anim) cosAnims.add(g);
   return g;
@@ -1288,64 +1343,130 @@ const coinList = coinSpots.map(p => {
   m.visible = on;
   return { p, m, on, next: performance.now() + 30000 + Math.random()*90000, spin: Math.random()*6 };
 });
-// coin counter on your left wrist
-// ---------- levels: earned the hard way ----------
-// XP only comes from doing risky things: staying on the move out in the mall (not idling in a safe zone),
-// grabbing coins out there, outrunning the monster, diving under the closing gate, and (as the monster) catching people.
-// Each level needs more than the last, and every level-up pays out coins.
+// ---------- mutation: you don't level up, you mutate ----------
+// MUTAGEN only comes from four things: surviving the monsters, completing objectives, discovering the secret rooms,
+// and collecting the strange artifacts that turn up around the mall. Each mutation level needs more than the last,
+// and certain levels change you: they're the mutation stages.
 const MAX_LEVEL = 100;
-const xpNeed = L => Math.round(50*Math.pow(L, 1.5));           // XP to go from level L to L+1
+const xpNeed = L => Math.round(30 + 12*Math.pow(L, 1.25));      // mutagen to go from level L to L+1
 let totalXP = Math.max(0, Math.floor(+stored('cc_xp') || 0));
 function levelOf(xp) { let L = 1; while (L < MAX_LEVEL && xp >= xpNeed(L)) { xp -= xpNeed(L); L++; } return { L, into: xp, need: xpNeed(L) }; }
 let myLevel = levelOf(totalXP).L;
+// [from level, name, colour, what it does to you]
+const STAGES = [
+  [1, 'SPECIMEN', '#b8c4b0', 'Default appearance'],
+  [5, 'EXPOSED', '#39ffb0', 'Glowing wrist markings'],
+  [10, 'INFECTED', '#ff4a6a', 'Your own infected heartbeat'],
+  [20, 'MUTATED', '#9dff3a', 'Spore trails when you move'],
+  [35, 'ABERRATION', '#b45aff', 'Corrupted skin'],
+  [50, 'ANOMALY', '#ffd24a', 'Exclusive animated cosmetics']
+];
+const stageOf = L => { let s = STAGES[0]; for (const S of STAGES) if (L >= S[0]) s = S; return s; };
 function gainXP(n, why) {
   if (!mode || n <= 0 || myLevel >= MAX_LEVEL) return;
   totalXP += n; store('cc_xp', String(totalXP));
   const now = levelOf(totalXP);
-  if (why) flash('+' + n + ' XP  ' + why, 'rgba(20,90,30,.9)');
+  if (why) flash('+' + n + ' MUTAGEN  ' + why, 'rgba(40,70,20,.92)');
   if (now.L > myLevel) {
-    const from = myLevel; myLevel = now.L;
+    const from = myLevel, was = stageOf(from); myLevel = now.L;
     let reward = 0; for (let L = from + 1; L <= myLevel; L++) reward += 3 + Math.floor(L/2);
     coins += reward; saveProgress();
-    levelUpFx(reward);
-    sendProf?.(myProf()); refreshBoard();
+    levelUpFx(reward, stageOf(myLevel) !== was ? stageOf(myLevel) : null);
+    sendProf?.(myProf()); refreshBoard(); if (accReady) drawAcc();
   }
-  drawWrist(); if (pcPage === 'LEVEL') pcDraw();
+  drawWrist(); if (pcPage === 'MUTATE') pcDraw();
 }
-function levelUpFx(reward) {
+function levelUpFx(reward, stage) {
   headWorld(tA);
-  for (let k = 0; k < 60; k++) emit(tA, k % 3 ? '#7dff5a' : '#ffd24a', 1.8, 1.2, -0.5);
-  for (const h of hands) pulse(h, 0.8, 250);
-  if (ac) { const t = ac.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, t + i*0.09, 0.18, 0.07, 3000)); tone('triangle', 1568, 1568, t + 0.5, 0.5, 0.09); }
-  setTimeout(() => flash('LEVEL UP!  LV ' + myLevel + '   +' + reward + ' coins', 'rgba(30,130,20,.95)'), 60);
+  const col = stageOf(myLevel)[2];
+  for (let k = 0; k < (stage ? 140 : 60); k++) emit(tA, k % 3 ? col : '#ffffff', stage ? 2.6 : 1.8, 1.3, -0.5);
+  for (const h of hands) pulse(h, stage ? 1 : 0.8, stage ? 700 : 250);
+  if (ac) {
+    const t = ac.currentTime;
+    if (stage) {   // something in you changes: a wet, rising, detuned swell and a deep thud
+      tone('sawtooth', 55, 220, t, 1.4, 0.16, 900); tone('sawtooth', 57, 233, t, 1.4, 0.12, 900); tone('sine', 40, 30, t + 1.2, 0.6, 0.4);
+      squelch(0.6); setTimeout(() => squelch(0.5), 400);
+      [392, 466, 587, 740].forEach((f, i) => tone('triangle', f, f*1.01, t + 1.2 + i*0.07, 0.9, 0.06, 2500));
+    } else { [523, 622, 784, 932].forEach((f, i) => tone('triangle', f, f, t + i*0.08, 0.22, 0.06, 2500)); }
+  }
+  if (stage) { hitFlash.material.color.set(stage[2]); hitFlash.material.opacity = 0.55; }
+  setTimeout(() => flash(stage ? 'YOU MUTATED: ' + stage[1] + '  ·  ' + stage[3].toUpperCase() : 'MUTATION LV ' + myLevel + '   +' + reward + ' coins', stage ? 'rgba(60,20,70,.96)' : 'rgba(40,70,20,.95)'), stage ? 1300 : 60);
+  if (stage) setTimeout(() => flash('+' + reward + ' coins  ·  MUTATION LV ' + myLevel, 'rgba(40,70,20,.95)'), 5200);
 }
-// staying alive out there: 1 XP for every 5 seconds outside the safe zones, but only while actually moving
-let xpRun = 0, xpMoved = 0; const xpLast = new V3();
-let chaseStart = 0, wasSafeXP = true;
+// ----- objectives: one at a time, shown on your wrist. Finish it and you get the next -----
+const OBJECTIVES = [
+  { t: 'GRAB 3 COINS OUT IN THE MALL', n: 3, ev: 'coin', xp: 60 },
+  { t: 'ESCAPE A CHASE', n: 1, ev: 'escape', xp: 80 },
+  { t: 'DIVE UNDER THE CLOSING GATE', n: 1, ev: 'dive', xp: 90 },
+  { t: 'FIND A STRANGE ARTIFACT', n: 1, ev: 'artifact', xp: 60 },
+  { t: 'SPEND 90 SECONDS OUT IN THE MALL', n: 90, ev: 'out', xp: 70 },
+  { t: 'CLIMB TO THE UPPER FLOOR', n: 1, ev: 'upper', xp: 40 },
+  { t: 'SEARCH THE GAME VAULT', n: 1, ev: 'vault', xp: 40 },
+  { t: 'TOUCH THE STATUE IN THE MALL', n: 1, ev: 'statue', xp: 50 },
+  { t: 'FIND 2 STRANGE ARTIFACTS', n: 2, ev: 'artifact', xp: 130 }
+];
+let objState = (() => { try { const o = JSON.parse(stored('cc_obj') || ''); if (OBJECTIVES[o.i]) return { i: o.i, p: +o.p || 0 }; } catch (e) {} return { i: 0, p: 0 }; })();
+const curObj = () => OBJECTIVES[objState.i];
+function objEvent(ev, amt = 1) {
+  if (!mode || dead || meMonster) return;
+  const O = curObj(); if (O.ev !== ev) return;
+  const before = Math.floor(objState.p);
+  objState.p = Math.min(O.n, objState.p + amt);
+  if (objState.p >= O.n) {
+    gainXP(O.xp, 'OBJECTIVE DONE');
+    let next; do { next = Math.floor(Math.random()*OBJECTIVES.length); } while (next === objState.i);
+    objState = { i: next, p: 0 };
+    setTimeout(() => flash('NEW OBJECTIVE: ' + curObj().t, 'rgba(30,50,70,.92)'), 2600);
+    if (ac) { const t = ac.currentTime; tone('triangle', 660, 660, t, 0.15, 0.08); tone('triangle', 990, 990, t + 0.12, 0.3, 0.08); }
+  }
+  if (Math.floor(objState.p) !== before || objState.p === 0) { store('cc_obj', JSON.stringify({ i: objState.i, p: Math.floor(objState.p) })); drawWrist(); if (pcPage === 'MUTATE') pcDraw(); }
+}
+// ----- surviving -----
+let chaseStart = 0, wasSafeXP = true, roundOut = 0;
+const VAULT = (() => { const [x, sd] = OPEN_STORES.find(o => o[3] === 'arcade'); const a = sd*(MZ + 0.5), b = sd*(MZ + 0.5 + SD); return { x0: x - 3.75, x1: x + 3.75, z0: Math.min(a, b), z1: Math.max(a, b), top: 4.4 }; })();
+const STATUE_AT = new V3(-6, 1.5, 6);
 function xpTick(dt) {
-  if (!mode || dead || meMonster) { xpRun = 0; xpMoved = 0; return; }
+  if (!mode || dead || meMonster) { if (dead) roundOut = 0; return; }
   headWorld(tA);
   const safe = isSafe(tA);
   if (!safe) {
-    xpMoved += Math.min(1, tA.distanceTo(xpLast));            // ignore teleports
-    xpRun += dt;
-    if (xpRun >= 5) { if (xpMoved > 3) gainXP(1); xpRun = 0; xpMoved = 0; }
-  } else { xpRun = 0; xpMoved = 0; }
-  xpLast.copy(tA);
+    objEvent('out', dt);
+    if (monsterOn()) roundOut += dt;                         // time spent out in the open while a player is the monster
+  }
+  if (tA.y > UP + 0.8) objEvent('upper');
+  if (inArea(tA, VAULT)) objEvent('vault');
+  if (hands.some(h => h.last.distanceTo(STATUE_AT) < 0.5)) objEvent('statue');
+  secretTick(tA);
   // a last-second dive: getting into the safe store under a gate that's coming down
-  if (safe && !wasSafeXP && !gateOpen && gateT > 0.03 && gateT < 0.7) gainXP(25, 'CLUTCH DIVE!');
+  if (safe && !wasSafeXP && !gateOpen && gateT > 0.03 && gateT < 0.7) { gainXP(25, 'CLUTCH DIVE!'); objEvent('dive'); }
   wasSafeXP = safe;
 }
 // outrunning the Lurker: it was after you for at least 4 seconds and you got away
 function chaseXP(onMe) {
   const now = performance.now();
   if (onMe && !chasedMe) chaseStart = now;
-  if (!onMe && chasedMe && !dead && mode && !meMonster && now - chaseStart > 4000) gainXP(40, 'YOU ESCAPED IT!');
+  if (!onMe && chasedMe && !dead && mode && !meMonster && now - chaseStart > 4000) { gainXP(40, 'YOU ESCAPED IT!'); objEvent('escape'); }
 }
-const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 128;
+// a player's turn as the monster ended and you're still in one piece, having spent at least 30 s of it out in the open
+function roundOver() {
+  if (!meMonster && !dead && mode && roundOut > 30) { gainXP(60, 'SURVIVED THE MONSTER'); objEvent('escape'); }
+  roundOut = 0;
+}
+// ----- secret rooms (built with the mall, further up): the first time you step into each one -----
+const foundSecrets = new Set((stored('cc_secret') || '').split(',').filter(Boolean));
+function secretTick(head) {
+  for (const S of SECRETS) {
+    if (foundSecrets.has(S.id) || !inArea(head, S)) continue;
+    foundSecrets.add(S.id); store('cc_secret', [...foundSecrets].join(','));
+    gainXP(150, 'SECRET ROOM FOUND: ' + S.name);
+    if (ac) { const t = ac.currentTime; tone('sine', 220, 110, t, 1.6, 0.12, 900); tone('triangle', 330, 340, t + 0.3, 1.2, 0.05, 1200); }
+    if (pcPage === 'MUTATE') pcDraw();
+  }
+}
+const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 192;
 const wristTex = new THREE.CanvasTexture(wristCanvas);
 const wrist = new THREE.Sprite(new THREE.SpriteMaterial({ map: wristTex, transparent: true, depthWrite: false }));
-wrist.scale.set(0.12, 0.06, 1); wrist.position.set(0, 0.095, 0.03); hands[0].mesh.add(wrist);
+wrist.scale.set(0.12, 0.09, 1); wrist.position.set(0, 0.11, 0.03); hands[0].mesh.add(wrist);
 function drawWrist() {
   const x = wristCanvas.getContext('2d'); x.clearRect(0, 0, 256, 128);
   x.fillStyle = 'rgba(10,8,6,.75)'; x.beginPath(); x.roundRect(4, 4, 248, 72, 36); x.fill();
@@ -1355,10 +1476,13 @@ function drawWrist() {
   // level and progress to the next one
   const lv = levelOf(totalXP);
   x.fillStyle = 'rgba(6,24,10,.85)'; x.beginPath(); x.roundRect(4, 82, 248, 42, 21); x.fill();
-  x.fillStyle = '#7dff5a'; x.font = '900 26px Nunito, sans-serif'; x.fillText('LV ' + lv.L, 18, 104);
+  const st = stageOf(lv.L);
+  x.fillStyle = st[2]; x.font = '900 26px Nunito, sans-serif'; x.fillText('LV ' + lv.L, 18, 104);
   x.fillStyle = '#0d3a14'; x.fillRect(100, 96, 140, 16);
-  x.fillStyle = '#3fdc2a'; x.fillRect(100, 96, lv.L >= MAX_LEVEL ? 140 : 140*lv.into/lv.need, 16);
-  x.strokeStyle = '#7dff5a'; x.lineWidth = 2; x.strokeRect(100, 96, 140, 16);
+  x.fillStyle = st[2]; x.fillRect(100, 96, lv.L >= MAX_LEVEL ? 140 : 140*lv.into/lv.need, 16);
+  x.fillStyle = 'rgba(20,16,30,.85)'; x.beginPath(); x.roundRect(4, 130, 248, 58, 18); x.fill();
+  { const O = curObj(); x.fillStyle = '#9fd0ff'; x.font = '800 15px Nunito, sans-serif'; x.fillText(O.t.length > 30 ? O.t.slice(0, 29) + '…' : O.t, 14, 150); x.fillStyle = '#ffd24a'; x.fillText(Math.floor(objState.p) + ' / ' + O.n + '   +' + O.xp, 14, 172); }
+  x.strokeStyle = st[2]; x.lineWidth = 2; x.strokeRect(100, 96, 140, 16);
   if (meMonster) {   // the monster sees its time left instead
     const left = Math.max(0, Math.ceil((monEnd - performance.now())/1000));
     x.clearRect(0, 0, 256, 80); x.fillStyle = 'rgba(70,0,0,.85)'; x.beginPath(); x.roundRect(4, 4, 248, 72, 36); x.fill();
@@ -1378,7 +1502,7 @@ function coinTick(dt) {
     if (!mode || dead) continue;
     if (hands.some(h => h.last.distanceTo(c.m.position) < 0.13) || eyeH.distanceTo(c.m.position) < 0.3) {
       c.on = false; c.m.visible = false; c.next = now + 45000 + Math.random()*90000;
-      coins++; saveProgress(); drawWrist(); pcDraw(); gainXP(5);
+      coins++; saveProgress(); drawWrist(); pcDraw(); if (!isSafe(c.m.position)) objEvent('coin');
       for (let k = 0; k < 18; k++) emit(c.m.position, '#ffd24a', 1.2, 0.6, 2);
       for (const h of hands) pulse(h, 0.5, 40);
       if (ac) { const t = ac.currentTime; tone('triangle', 1320, 1500, t, 0.12, 0.12); tone('triangle', 1760, 2100, t + 0.08, 0.22, 0.1); }
@@ -1404,7 +1528,8 @@ const ACC = (() => {
   const spots = [];
   for (const d of [2.3, 4.2]) for (const dx of [-2.1, -1.1, 1.1, 2.1]) spots.push([cx + dx, at(d), 0.95]);
   spots.push([cx, at(SD - 1.1), 1.0 + 0.32]);          // on top of the counter, raised on a little plinth
-  const order = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  for (const dx of [-2.4, -1.2, 1.2]) spots.push([cx + dx, at(5.45), 0.95]);   // the ANOMALY stands, in the back row
+  const order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   const items = [];
   const trim = shiny('#b08a3a', '#ffe9a8', 60, '#201400'), body = shiny('#1c1a22', '#55556a', 30);
   const topMat = new THREE.MeshBasicMaterial({ color: '#fff2d8' });
@@ -1421,7 +1546,7 @@ const ACC = (() => {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GOLD_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35 }));
     glow.scale.set(0.7, 0.7, 1); glow.position.set(x, base + ph + 0.25, z); scene.add(glow);
     // the accessory itself, twice life size, floating and turning
-    const model = makeCosmetic(ci); model.position.set(0, 0, 0);
+    const model = makeCosmetic(ci); model.position.set(0, 0, 0); model.userData.anim?.(0);
     const holder = new THREE.Group(); holder.add(model); scene.add(holder);
     model.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(model), c = bb.getCenter(new V3());
@@ -1485,12 +1610,15 @@ function drawAccItem(it) {
   x.fillStyle = '#1a1820'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.font = '800 34px Nunito, sans-serif'; x.fillText(C.n, 128, 44);
   x.font = '800 30px Nunito, sans-serif'; x.fillStyle = own ? '#2a8a3a' : '#9a6a00';
-  x.fillText(own ? (on ? 'WEARING' : 'OWNED') : C.c + ' COINS', 128, 90);
+  const lockd = C.lv && myLevel < C.lv && !own;
+  if (lockd) { x.fillStyle = '#7a2aff'; x.font = '800 24px Nunito, sans-serif'; x.fillText('ANOMALY STAGE ONLY', 128, 90); }
+  else x.fillText(own ? (on ? 'WEARING' : 'OWNED') : C.c + ' COINS', 128, 90);
   it.cardT.needsUpdate = true;
   x = it.btnC.getContext('2d');
   let bg, fg = '#111', t;
   if (it.deny > now) { bg = '#c02020'; fg = '#fff'; t = 'NEED ' + C.c; }
   else if (it.armed > now) { bg = Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000'; t = 'PRESS AGAIN'; }
+  else if (!own && C.lv && myLevel < C.lv) { bg = '#3a1a5a'; fg = '#d0a0ff'; t = 'LV ' + C.lv; }
   else if (!own) { bg = '#f4f4f4'; t = 'BUY'; }
   else if (on) { bg = '#c04040'; fg = '#fff'; t = 'TAKE OFF'; }
   else { bg = '#30b050'; fg = '#fff'; t = 'WEAR'; }
@@ -1508,6 +1636,9 @@ function accPress(it, h) {
   if (owned.has(it.ci)) {
     myHat = myHat === it.ci ? 0 : it.ci;
     flash(myHat ? 'Wearing the ' + C.n.toLowerCase() : 'Took it off', 'rgba(40,90,50,.9)');
+  } else if (C.lv && myLevel < C.lv) {
+    flash('The ' + C.n.toLowerCase() + ' is for the ANOMALY stage only (mutation LV ' + C.lv + '). You are LV ' + myLevel + '.', 'rgba(70,20,110,.92)');
+    if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900);
   } else if (coins < C.c) {
     it.deny = now + 1500; it.armed = 0;
     flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' coins. You have ' + coins + '.', 'rgba(120,20,20,.9)');
@@ -2021,7 +2152,7 @@ function onBem(d, from) {
     if (monType === 'saw' && was === 'saw0' && monStage) startSFX(vol);
     monPulls = +d.pl || 0;
   } else if (monsterId === d.id) {
-    monsterId = null; lurkerReturns();
+    monsterId = null; lurkerReturns(); roundOver();
   }
   refreshBoard(); drawPedestal();
 }
@@ -2083,7 +2214,7 @@ function playerMonsterTick(dt) {
           if (dd < bd) { bd = dd; best = p; }
         }
         if (best) {
-          holdV = { id: best.id, hand: i, t: now }; gainXP(10, 'GRABBED ONE');
+          holdV = { id: best.id, hand: i, t: now };
           sendRip?.({ a: 'grab', v: best.id, h: i });
           pulse(h, 1, 120); squelch(0.4); growl(0.6);
         }
@@ -2138,7 +2269,6 @@ function dropVictim(throwIt) {
 function ripVictim(kind, i) {
   const p = peers.get(holdV.id); if (!p) { holdV = null; return; }
   const hold = holdV.hand;
-  gainXP(50, kind === 'heart' ? 'HEART RIPPED' : 'KILL');
   if (kind === 'heart') {                       // the heart comes out in your hand; you keep hold of them
     const d = { id: p.id, kind, x: r3(p.avatar.position.x), y: r3(p.avatar.position.y), z: r3(p.avatar.position.z), yaw: 0, by: selfId, h: [hold, i] };
     sendSplit?.(d); goreEffect(d, selfId);
@@ -3032,7 +3162,6 @@ function sawCut(p, i) {
   ripCool.set(p.id, performance.now() + 6000);
   goreEffect(d, selfId);
   cutSFX(1); for (const h of i < 0 ? hands : [hands[i]]) pulse(h, 1, 400);
-  gainXP(50, 'SAWED IN HALF');
 }
 // ----- every frame, for whoever the Sawback is -----
 let sawSmoke = 0;
@@ -3103,7 +3232,7 @@ const mmW = new V3();function drawMonMenu() {
     x.strokeStyle = locked ? '#555' : M.col; x.lineWidth = 6; x.stroke();
     x.textAlign = 'center'; x.fillStyle = locked ? '#888' : '#fff'; x.font = '900 30px Nunito, sans-serif'; x.fillText(M.name, 128, 50);
     x.font = '800 18px Nunito, sans-serif'; x.fillStyle = locked ? '#ff6a5a' : '#7dff5a';
-    x.fillText(M.lv > 1 ? (locked ? 'LOCKED  ·  NEED LEVEL ' + M.lv : 'UNLOCKED  ·  LEVEL ' + M.lv) : 'FREE FOR EVERYONE', 128, 82);
+    x.fillText(M.lv > 1 ? (locked ? 'LOCKED  ·  NEED ' + stageOf(M.lv)[1] : 'UNLOCKED  ·  ' + stageOf(M.lv)[1]) : 'FREE FOR EVERYONE', 128, 82);
     x.fillStyle = locked ? '#777' : '#ffd04a'; x.font = '700 17px Nunito, sans-serif'; M.lines.forEach((l, i) => x.fillText(l, 128, 130 + i*26));
     if (locked) {   // a padlock
       x.fillStyle = '#c8c8c8'; x.fillRect(100, 218, 56, 44); x.strokeStyle = '#c8c8c8'; x.lineWidth = 9; x.beginPath(); x.arc(128, 218, 18, Math.PI, 0); x.stroke();
@@ -3139,7 +3268,7 @@ function monMenuTick(dt) {
       M.cool = now + 1200; pulse(h, 0.7, 60); pcClick();
       C.btn.position.z = 0.01; setTimeout(() => { C.btn.position.z = 0.02; }, 150);
       if (myLevel < C.M.lv) {
-        flash(C.M.name + ' unlocks at LEVEL ' + C.M.lv + '. You are LEVEL ' + myLevel + '. Keep earning XP!', 'rgba(110,20,20,.92)');
+        flash(C.M.name + ' unlocks when you reach ' + stageOf(C.M.lv)[1] + ' (mutation LV ' + C.M.lv + '). You are LV ' + myLevel + '.', 'rgba(110,20,20,.92)');
         if (ac) tone('square', 180, 120, ac.currentTime, 0.25, 0.12, 900);
         return;
       }
@@ -3154,7 +3283,7 @@ function drawPedestal() {
   x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, W, H); x.strokeStyle = '#5a5a60'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
   x.fillStyle = '#f2efe6'; x.font = '800 30px Nunito, sans-serif'; x.textAlign = 'center'; x.fillText('BE THE MONSTER', W/2, 40);
   x.font = '700 17px Nunito, sans-serif'; x.fillStyle = '#ffd04a';
-  ['THE LURKER  ·  FREE', 'SAWBACK  ·  LEVEL ' + SAW_LEVEL, 'PRESS PLAY TO PICK ONE', '3 MINUTES  ·  HOLD A+X TO STOP'].forEach((t, i) => x.fillText(t, W/2, 72 + i*24));
+  ['THE LURKER  ·  FREE', 'SAWBACK  ·  ' + stageOf(SAW_LEVEL)[1], 'PRESS PLAY TO PICK ONE', '3 MINUTES  ·  HOLD A+X TO STOP'].forEach((t, i) => x.fillText(t, W/2, 72 + i*24));
   pedTex.needsUpdate = true;
   const p = playCanvas.getContext('2d'), mine = monsterId === selfId, busy = monsterOn() && !mine;
   p.fillStyle = busy ? '#777' : mine ? '#c01818' : '#f4f4f4'; p.fillRect(0, 0, 160, 56);
@@ -3305,7 +3434,7 @@ function refreshBoard() {
   x.fillStyle = '#c1121f'; x.font = '72px Creepster, cursive'; x.fillText('Hollow Canopy', 48, 94);
   x.fillStyle = '#e8e0d0'; x.font = '700 34px Nunito, sans-serif';
   x.fillText('Room: ' + (roomName || '—') + '    Players: ' + (peers.size + 1) + '/' + MAX_PLAYERS, 48, 145);
-  const list = [{ id: selfId, name: 'LV' + myLevel + '  ' + myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: 'LV' + (p.level || 1) + '  ' + p.name, color: p.color }))];
+  const list = [{ id: selfId, name: stageOf(myLevel)[1] + ' ' + myLevel + '  ' + myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: stageOf(p.level || 1)[1] + ' ' + (p.level || 1) + '  ' + p.name, color: p.color }))];
   x.font = '700 27px Nunito, sans-serif';
   list.slice(0, MAX_PLAYERS).forEach((p, i) => {
     const cx = i < 10 ? 48 : 540, y = 200 + (i % 10)*32;
@@ -3557,7 +3686,7 @@ function voiceTick() {
 }
 
 // ---------- the computer: press its keys with your hands to change room, name, colour, turning and mic ----------
-const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'LEVEL', 'HELP'];
+const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'MUTATE', 'HELP'];
 let pcPage = 'ROOM', pcNote = '';
 const pcBuf = { ROOM: '', NAME: '', COLOR: '' };
 var pcCtx = null;   // var: refreshBoard may call pcDraw before this section has run
@@ -3611,17 +3740,13 @@ function pcDraw() {
     line(opt(snapDeg === 30, '4 30') + '  ' + opt(snapDeg === 45, '5 45') + '  ' + opt(snapDeg === 90, '6 90'));
     line('SMOOTH SPEED:', DIM, 28);
     line(opt(smoothSpeed === 90, '7 SLOW') + ' ' + opt(smoothSpeed === 150, '8 MEDIUM') + ' ' + opt(smoothSpeed === 240, '9 FAST'));
-  } else if (pcPage === 'LEVEL') {
-    const lv = levelOf(totalXP);
-    line('LEVEL ' + lv.L + (lv.L >= MAX_LEVEL ? '   (MAX)' : '   ' + lv.into + ' / ' + lv.need + ' XP'), G, 40);
-    x.fillStyle = '#0c2413'; x.fillRect(36, y - 30, 950, 30); x.fillStyle = G; x.fillRect(36, y - 30, lv.L >= MAX_LEVEL ? 950 : 950*lv.into/lv.need, 30); y += 24;
-    line('EARN XP BY TAKING RISKS:', '#ffd24a', 30);
-    line(' +1   EVERY 5 SEC ON THE MOVE IN THE MALL', DIM, 28);
-    line(' +5   EACH COIN YOU GRAB OUT THERE', DIM, 28);
-    line(' +25  DIVE UNDER THE GATE AS IT CLOSES', DIM, 28);
-    line(' +40  GET AWAY WHEN IT CHASES YOU', DIM, 28);
-    line(' +10/+50  GRAB / KILL AS THE MONSTER', DIM, 28);
-    line('EVERY LEVEL UP PAYS COINS. NO XP IN SAFE ZONES.', '#ff6a5a', 26);
+  } else if (pcPage === 'MUTATE') {
+    const lv = levelOf(totalXP), st = stageOf(lv.L);
+    line(st[1] + '  ·  MUTATION LV ' + lv.L + (lv.L >= MAX_LEVEL ? '  (MAX)' : '   ' + lv.into + ' / ' + lv.need), st[2], 36);
+    x.fillStyle = '#14101c'; x.fillRect(36, y - 26, 950, 24); x.fillStyle = st[2]; x.fillRect(36, y - 26, lv.L >= MAX_LEVEL ? 950 : 950*lv.into/lv.need, 24); y += 14;
+    for (const S of STAGES) line((lv.L >= S[0] ? '■ ' : '□ ') + 'LV ' + String(S[0]).padEnd(3) + S[1].padEnd(11) + S[3].toUpperCase(), lv.L >= S[0] ? S[2] : '#55505a', 24);
+    y += 4; line('OBJECTIVE: ' + curObj().t + '  ' + Math.floor(objState.p) + '/' + curObj().n + '  +' + curObj().xp, '#9fd0ff', 24);
+    line('SECRET ROOMS ' + foundSecrets.size + '/' + SECRETS.length + '   ARTIFACTS ' + artsFound + '   ESCAPE +40  DIVE +25  OUTLAST +60', DIM, 22);
   } else if (pcPage === 'MIC') {
     line('VOICE CHAT: ' + (micStream ? 'ON' : 'OFF') + (micStream ? '    MIC: ' + (micMuted ? 'MUTED' : 'LIVE') : ''));
     if (micError) line(micError, '#ff6a5a', 28);
@@ -3867,6 +3992,209 @@ pcDraw();
 camera.position.set(0, 1.6, 0);
 rig.position.set(0, 3, 9);
 
+// ---------- secret rooms: dressing. Dark, lit only by what grows and glows in them ----------
+const FUNGUS_MAT = new THREE.MeshBasicMaterial({ color: '#7dff9a' }), FUNGUS2_MAT = new THREE.MeshBasicMaterial({ color: '#3affd8' });
+function glowSprite(color, s, op = 0.6) { const g = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: op })); g.scale.setScalar(s); return g; }
+function fungus(x, y, z, n = 7) {
+  const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.02 + Math.random()*0.03, 8, 6), i % 3 ? FUNGUS_MAT : FUNGUS2_MAT); m.position.set((Math.random() - 0.5)*0.4, Math.random()*0.08, (Math.random() - 0.5)*0.4); m.scale.y = 0.6; g.add(m); }
+  const s = glowSprite('#5aff9a', 0.9, 0.35); s.position.y = 0.1; g.add(s);
+}
+function scrawl(lines, x, y, z, ry, w = 1.6, col = '#c8ffd0') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const k = c.getContext('2d');
+  k.fillStyle = col; k.globalAlpha = 0.75; k.font = 'italic 700 44px Nunito, sans-serif'; k.textAlign = 'center';
+  lines.forEach((l, i) => { k.save(); k.translate(256, 60 + i*62); k.rotate((Math.random() - 0.5)*0.08); k.fillText(l, 0, 0); k.restore(); });
+  for (let i = 0; i < 6; i++) { k.fillRect(30 + i*14, 220, 4, 30); } k.fillRect(26, 232, 90, 4);   // tally marks
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w/2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  m.position.set(x, y, z); m.rotation.y = ry; scene.add(m);
+}
+{
+  const [N, C, B] = SECRETS;
+  // THE NEST, behind the east wall: bones, glowing growths, a bent-back vent grate over the hole
+  fungus(36.5, 0, -2.2); fungus(37.2, 0, 1.8, 10); fungus(33.6, 2.55, 2.4, 6);
+  for (let i = 0; i < 14; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.25 + Math.random()*0.2, 6), boneMat); b.position.set(35.6 + (Math.random() - 0.5)*1.2, 0.03, (Math.random() - 0.5)*1.2); b.rotation.set(Math.PI/2, Math.random()*3, Math.random()*0.4); scene.add(b); }
+  scrawl(['IT SLEEPS', 'IN THE WALLS'], 38.0, 1.5, 0, -Math.PI/2);
+  for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 1.2), DARK_MAT); s.position.set(MX - 0.05, 1.25 + i*0.06, 0.2 + i*0.15); s.rotation.x = 0.4 + i*0.2; scene.add(s); }
+  // THE CROW'S NEST, up behind the west wall: a lookout window, scrawls and a nest of wires
+  fungus(-37, UP, 21.5, 6); fungus(-33.5, UP, 17.2, 5);
+  scrawl(['IT WATCHES', 'FROM ABOVE'], -37.99, UP + 1.4, 19.5, Math.PI/2);
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshBasicMaterial({ color: '#1a2a5a' })); win.position.set(-35.25, UP + 1.6, 22.49); win.rotation.y = Math.PI; scene.add(win);
+  const moon = glowSprite('#9ab8ff', 1.6, 0.5); moon.position.set(-35.25, UP + 1.6, 22.3); scene.add(moon);
+  for (let i = 0; i < 18; i++) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.15 + Math.random()*0.2, 0.008, 4, 14), DARK_MAT); w.position.set(-36.6 + Math.random()*0.5, UP + 0.05, 18 + Math.random()*0.6); w.rotation.set(Math.PI/2 + (Math.random() - 0.5)*0.6, 0, Math.random()*3); scene.add(w); }
+  // THE BACK ROOM, behind the arcade: one last cabinet that still works
+  fungus(B.x0 + 0.6, 0, B.z1 - 0.6, 8); fungus(B.x1 - 0.5, 0, B.z0 + 1.2, 5);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.8, 0.8), DARK_MAT); cab.position.set((B.x0 + B.x1)/2, 0.9, B.z1 - 0.5); scene.add(cab);
+  const sc = document.createElement('canvas'); sc.width = 256; sc.height = 192; const sk = sc.getContext('2d');
+  sk.fillStyle = '#021006'; sk.fillRect(0, 0, 256, 192); sk.fillStyle = '#5dff6a'; sk.font = '700 26px monospace'; sk.textAlign = 'center';
+  ['YOU FOUND ME', '', 'INSERT', 'YOURSELF'].forEach((l, i) => sk.fillText(l, 128, 50 + i*36));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc) })); scr.position.set(cab.position.x, 1.35, B.z1 - 0.95); scr.rotation.y = Math.PI; scene.add(scr);
+  const sg = glowSprite('#5dff6a', 1.3, 0.4); sg.position.set(cab.position.x, 1.35, B.z1 - 1.1); scene.add(sg);
+  scrawl(['DON\'T LET IT', 'SEE YOU LEAVE'], B.x0 + 0.01, 1.6, (B.z0 + B.z1)/2, Math.PI/2);
+}
+
+// ---------- strange artifacts: they turn up around the mall (and always in the secret rooms). Touch one to take it ----------
+const ART_TYPES = [
+  { n: 'PULSING EGG', xp: 60, col: '#7dff5a' },
+  { n: 'WHISPERING SKULL', xp: 80, col: '#ff5a4a' },
+  { n: 'BLACK SHARD', xp: 100, col: '#b45aff' },
+  { n: 'EYE IN A JAR', xp: 120, col: '#ffd24a' }
+];
+let artsFound = Math.max(0, Math.floor(+stored('cc_arts') || 0));
+const VEIN_TEX = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.strokeStyle = '#fff'; x.lineWidth = 3;
+  for (let i = 0; i < 14; i++) { x.beginPath(); let px = Math.random()*w, py = Math.random()*h; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (Math.random() - 0.5)*40; py += (Math.random() - 0.5)*40; x.lineTo(px, py); } x.stroke(); } });
+const IRIS_TEX = canvasTex(64, 64, (x) => { x.fillStyle = '#f4ecd8'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#d8a020'; x.beginPath(); x.arc(32, 32, 14, 0, 7); x.fill(); x.fillStyle = '#100800'; x.beginPath(); x.ellipse(32, 32, 4, 11, 0, 0, 7); x.fill();
+  x.strokeStyle = '#c0303a'; x.lineWidth = 1; for (let i = 0; i < 10; i++) { const a = Math.random()*6.3; x.beginPath(); x.moveTo(32 + Math.cos(a)*30, 32 + Math.sin(a)*30); x.lineTo(32 + Math.cos(a)*16, 32 + Math.sin(a)*16); x.stroke(); } });
+function makeArtifact(type) {
+  const g = new THREE.Group(), T = ART_TYPES[type], inner = new THREE.Group(); g.add(inner);
+  if (type === 0) {
+    const egg = new THREE.Mesh(new THREE.SphereGeometry(0.07, 18, 14), new THREE.MeshLambertMaterial({ color: '#1a3a18', emissive: '#7dff5a', emissiveMap: VEIN_TEX, emissiveIntensity: 1 })); egg.scale.set(1, 1.35, 1); inner.add(egg);
+    g.userData.anim = (t) => { const s = 1 + Math.max(0, Math.sin(t*5))*0.08; egg.scale.set(s, 1.35*s, s); egg.material.emissiveIntensity = 0.6 + Math.max(0, Math.sin(t*5))*0.8; };
+  } else if (type === 1) {
+    inner.add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), boneMat));
+    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 0.06), boneMat); jaw.position.set(0, -0.055, -0.02); inner.add(jaw);
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff3020' })); e.position.set(s*0.024, 0.005, -0.05); inner.add(e); }
+    g.userData.anim = (t) => { jaw.position.y = -0.055 - Math.max(0, Math.sin(t*9))*0.012; inner.rotation.y = Math.sin(t*0.8)*0.6; };
+  } else if (type === 2) {
+    const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), new THREE.MeshPhongMaterial({ color: '#0a0610', shininess: 120, specular: '#b45aff', emissive: '#1a0630' })); sh.scale.set(0.7, 1.6, 0.7); inner.add(sh);
+    const wf = new THREE.Mesh(sh.geometry, new THREE.MeshBasicMaterial({ color: '#c070ff', wireframe: true, transparent: true, opacity: 0.8 })); wf.scale.set(0.72, 1.62, 0.72); inner.add(wf);
+    g.userData.anim = (t) => { inner.rotation.y = t*1.4; inner.rotation.z = Math.sin(t*0.7)*0.3; wf.material.opacity = 0.5 + Math.random()*0.5; };
+  } else {
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.13, 16), new THREE.MeshPhongMaterial({ color: '#9fd8c8', transparent: true, opacity: 0.3, shininess: 120, specular: '#ffffff', depthWrite: false })); inner.add(glass);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.02, 16), DARK_MAT); lid.position.y = 0.075; inner.add(lid);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshBasicMaterial({ map: IRIS_TEX })); inner.add(eye);
+    g.userData.anim = (t) => { eye.lookAt(eyeH); eye.rotateY(-Math.PI/2); eye.position.y = Math.sin(t*1.3)*0.012; };
+  }
+  const glow = glowSprite(T.col, 0.5, 0.55); g.add(glow); g.userData.glow = glow;
+  return g;
+}
+// where they can turn up: on the store shelves (not the safe ones), on kiosks and planters, up on the walkways
+const ART_SPOTS = [...coinSpots.filter(p => !isSafe(p)).map(p => p.clone().setY(p.y + 0.1)),
+  ...[[6, 4], [-14, -7], [22, 8], [-24, 6]].map(([x, z]) => new V3(x, 1.25, z)),
+  ...planters.map(([x, z]) => new V3(x, 1.05, z)),
+  ...[[10, 20], [-14, -20], [-26, 19]].map(([x, z]) => new V3(x, UP + 0.65, z))];
+const arts = [];
+function placeArt(A) {
+  if (A.secret) A.at.copy(A.secret.spot);
+  else { let p; for (let k = 0; k < 20; k++) { p = ART_SPOTS[Math.floor(Math.random()*ART_SPOTS.length)]; if (!arts.some(o => o !== A && o.on && o.at.distanceTo(p) < 3)) break; } A.at.copy(p); }
+  A.type = A.secret ? 2 + Math.floor(Math.random()*2) : Math.floor(Math.random()*3);
+  if (A.g) scene.remove(A.g);
+  A.g = makeArtifact(A.type); A.g.position.copy(A.at); scene.add(A.g); A.on = true; A.hum = 0;
+}
+for (let i = 0; i < 2; i++) { const A = { at: new V3(), on: false, next: performance.now() + 5000 + i*20000 }; arts.push(A); }
+for (const S of SECRETS) { const A = { at: new V3(), on: false, next: 0, secret: S }; arts.push(A); }
+function artTick(dt) {
+  const now = performance.now(), t = now/1000;
+  for (const A of arts) {
+    if (!A.on) { if (now > A.next) placeArt(A); continue; }
+    A.g.userData.anim(t); A.g.position.y = A.at.y + Math.sin(t*1.6 + A.at.x)*0.02; A.g.userData.glow.material.opacity = 0.4 + Math.sin(t*3 + A.at.z)*0.15;
+    const d = eyeH.distanceTo(A.g.position);
+    // a low, uneasy hum when you're close
+    if (ac && mode && d < 4 && t > A.hum) { A.hum = t + 1.4; const v = near(d, 4)*0.1; tone('sine', 98, 92, ac.currentTime, 1.3, v, 600); tone('triangle', 147 + A.type*11, 140, ac.currentTime + 0.1, 1.1, v*0.5, 900); }
+    if (!mode || dead || meMonster) continue;
+    if (hands.some(h => !armGone(h) && h.last.distanceTo(A.g.position) < 0.16) || d < 0.3) {
+      const T = ART_TYPES[A.type];
+      A.on = false; scene.remove(A.g); A.next = now + (A.secret ? 180000 : 50000 + Math.random()*50000);
+      artsFound++; store('cc_arts', String(artsFound));
+      for (let k = 0; k < 50; k++) emit(A.g.position, k % 2 ? T.col : '#ffffff', 1.6, 1, -1);
+      for (const h of hands) pulse(h, 0.7, 200);
+      if (ac) { const s = ac.currentTime; tone('sine', 180, 1400, s, 0.5, 0.1, 3000); tone('triangle', 1760, 1760, s + 0.45, 0.6, 0.06); squelch(0.25); }
+      gainXP(T.xp, 'ARTIFACT: ' + T.n);
+      objEvent('artifact');
+      if (pcPage === 'MUTATE') pcDraw();
+    }
+  }
+}
+
+// ---------- what each mutation stage does to you (and how everyone else sees it) ----------
+// EXPOSED: glowing rings and runes round both wrists. INFECTED: your own heartbeat, which races when a monster is near.
+// MUTATED: spores trail off your hands when you move. ABERRATION: corrupted, glowing-cracked skin. ANOMALY: the anomaly cosmetics.
+const MARK_MAT = new THREE.MeshBasicMaterial({ color: '#39ffb0', transparent: true, opacity: 0.9 });
+function makeMarkings() {
+  const g = new THREE.Group();
+  for (const y of [0, 0.05]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 6, 20), MARK_MAT); r.rotation.x = Math.PI/2; r.position.y = y; g.add(r); }
+  for (let i = 0; i < 6; i++) { const a = i/6*Math.PI*2, b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.004), MARK_MAT); b.position.set(Math.cos(a)*0.058, 0.025, Math.sin(a)*0.058); b.rotation.y = -a; g.add(b); }
+  const s = glowSprite('#39ffb0', 0.25, 0.5); s.position.y = 0.025; g.add(s);
+  g.visible = false; scene.add(g); return g;
+}
+const CORRUPT_TEX = canvasTex(128, 128, (x, w, h) => {
+  x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9; i++) { x.strokeStyle = i % 3 ? '#ffffff' : '#9a9a9a'; x.lineWidth = 1 + Math.random()*3; x.beginPath(); let px = Math.random()*w, py = Math.random()*h; x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += (Math.random() - 0.5)*44; py += (Math.random() - 0.5)*44; x.lineTo(px, py); } x.stroke(); }
+  for (let i = 0; i < 30; i++) { x.fillStyle = 'rgba(255,255,255,' + Math.random()*0.6 + ')'; x.fillRect(Math.random()*w, Math.random()*h, 3, 3); }
+});
+CORRUPT_TEX.wrapS = CORRUPT_TEX.wrapT = THREE.RepeatWrapping;
+function corrupt(m, on, t) {
+  if (!m || !m.emissive) return;
+  if (on) {
+    if (m.emissiveMap !== CORRUPT_TEX) { m.userData.preC = m.color.getHex(); m.emissiveMap = CORRUPT_TEX; m.needsUpdate = true; }
+    m.color.set('#2a2030'); m.emissive.set('#c050ff'); m.emissiveIntensity = 0.8 + Math.sin(t*4 + (m.id % 7))*0.35;
+  } else if (m.emissiveMap === CORRUPT_TEX) { m.emissiveMap = null; m.needsUpdate = true; if (m.userData.preC !== undefined) m.color.setHex(m.userData.preC); m.emissiveIntensity = 0.3; return true; }
+}
+const mutState = new WeakMap(), ME_KEY = {};
+const mmA = new V3();
+// one body's mutation look: arms [{upper, fore}], fist meshes, an avatar (or null for you), their level, the colour to restore
+function mutLook(key, arms, fists, avatar, level, color, hidden, dt, t, handVel) {
+  let S = mutState.get(key);
+  if (!S) { S = { marks: [makeMarkings(), makeMarkings()], spore: 0 }; mutState.set(key, S); }
+  const L = hidden ? 0 : level;
+  // EXPOSED: markings ride just above each wrist
+  for (let i = 0; i < 2; i++) {
+    const m = S.marks[i], f = arms[i].fore;
+    m.visible = L >= 5 && f.visible;
+    if (!m.visible) continue;
+    f.updateMatrixWorld(); mmA.set(0, 0.78, 0).applyMatrix4(f.matrixWorld); m.position.copy(mmA); m.quaternion.copy(f.quaternion);
+    m.scale.setScalar(Math.max(1, f.scale.x*0.95));
+  }
+  // MUTATED: spores drift off fast-moving hands
+  if (L >= 20) for (let i = 0; i < 2; i++) {
+    const sp = handVel(i); if (sp < 0.9 || !fists[i].visible) continue;
+    if (Math.random() < dt*clamp(sp*10, 0, 40)) emit(fists[i].position, Math.random() < 0.5 ? '#9dff3a' : (L >= 35 ? '#c050ff' : '#4affd0'), 0.35, 1.4, -0.4);
+  }
+  // ABERRATION: corrupted skin on the arms, fists and body (left alone while they're a monster: the monster look wins)
+  if (hidden) return;
+  const bad = L >= 35;
+  const mats = [arms[0].mat, ...fists.map(f => f.material), ...((avatar && avatar.userData.mats) || [])];
+  let undone = false;
+  for (const m of mats) if (corrupt(m, bad, t)) undone = true;
+  if (undone) { arms.forEach(a => a.mat.emissive.set(color)); fists.forEach(f => f.material.emissive.set(color)); if (avatar) avatar.userData.tint(color); }
+}
+// INFECTED: the heartbeat. Yours plays for you; other infected players' you hear faintly when they're close
+let beatAt = 0, beatRate = 1.1;
+function heartSound(vol) {
+  if (!ac || vol < 0.01) return; const t = ac.currentTime;
+  tone('sine', 62, 38, t, 0.16, 0.5*vol); tone('sine', 120, 60, t, 0.06, 0.2*vol, 400);
+  tone('sine', 55, 34, t + 0.19, 0.2, 0.38*vol); tone('sawtooth', 48, 40, t + 0.19, 0.18, 0.05*vol, 200);   // the second beat drags, wet
+}
+function monsterNear() {
+  let d = Infinity;
+  if (!monsterOn()) d = LK.pos.distanceTo(eyeH);
+  else if (monsterId !== selfId) { const m = peers.get(monsterId); if (m?.has) d = m.avatar.position.distanceTo(eyeH); }
+  return d;
+}
+let peerBeat = 0;
+function mutTick(dt) {
+  const t = performance.now()/1000;
+  if (mode) mutLook(ME_KEY, myArms, hands.map(h => h.mesh), null, myLevel, myColor, meMonster, dt, t, i => handVel(i).length());
+  for (const p of peers.values()) {
+    const u = p.avatar.userData;
+    const hid = !p.has || !!u.look || !p.avatar.visible;
+    mutLook(p, p.arms, p.hands, p.avatar, p.level || 1, p.color, hid, dt, t, i => { const pv = (p.mutPrev ||= [p.hands[0].position.clone(), p.hands[1].position.clone()]); const v = p.hands[i].position.distanceTo(pv[i])/Math.max(dt, 1e-3); pv[i].copy(p.hands[i].position); return v; });
+  }
+  if (!mode || !ac) return;
+  // my heartbeat: about 66 bpm calm, up to 150 when something is close
+  if (myLevel >= 10 && !meMonster && !dead) {
+    const d = monsterNear(), fear = near(d, 14);
+    beatRate = 0.9 - fear*0.5;
+    if (t > beatAt) { beatAt = t + beatRate; heartSound(0.12 + fear*0.25); if (fear > 0.3) for (const h of hands) pulse(h, 0.1 + fear*0.3, 40); }
+  }
+  // infected players near you: their heartbeat, faint
+  if (t > peerBeat) {
+    peerBeat = t + 0.85; let v = 0;
+    for (const p of peers.values()) if (p.has && (p.level || 1) >= 10 && !p.avatar.userData.look) v = Math.max(v, near(p.avatar.position.distanceTo(eyeH), 3)*0.12);
+    if (v > 0.01) heartSound(v);
+  }
+}
+
 const clock = new THREE.Clock();
 let pickTimer = 0, wasSafe = true;
 renderer.setAnimationLoop(() => {
@@ -3894,7 +4222,7 @@ renderer.setAnimationLoop(() => {
   cosTick();
   accTick(dt);
   goreTick(dt);
-  xpTick(dt);
+  xpTick(dt); artTick(dt); mutTick(dt);
   limbTick(dt);
   heartTick(dt);
   lurkTick(dt);
