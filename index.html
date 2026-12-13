@@ -1134,10 +1134,11 @@ function roar() {
 function thud() { if (ac) tone('sine', 90, 35, ac.currentTime, 0.25, 0.35); }
 // ---------- cosmetics: bought with coins in the ACCESSORIES store, saved on this headset ----------
 const COSMETICS = [null,
-  { n: 'BEANIE', c: 2 }, { n: 'PARTY HAT', c: 3 }, { n: 'FLOWER', c: 4 }, { n: 'TOP HAT', c: 6 }, { n: 'SHADES', c: 6 },
-  { n: 'HORNS', c: 8 }, { n: 'CANDLE', c: 10 }, { n: 'HALO', c: 12 }, { n: 'CROWN', c: 20 },
-  { n: 'VOID HALO', c: 25, lv: 50 }, { n: 'ORBIT EYES', c: 25, lv: 50 }, { n: 'GLITCH CROWN', c: 30, lv: 50 }];   // the last three: ANOMALY stage only
-let EYE_TEX = null;
+  { n: 'BEANIE', c: 40 }, { n: 'PARTY HAT', c: 60 }, { n: 'FLOWER', c: 75 }, { n: 'TOP HAT', c: 120 }, { n: 'SHADES', c: 120 },
+  { n: 'HORNS', c: 160 }, { n: 'CANDLE', c: 200 }, { n: 'HALO', c: 260 }, { n: 'CROWN', c: 450 },
+  { n: 'VOID HALO', c: 500, lv: 50 }, { n: 'ORBIT EYES', c: 500, lv: 50 }, { n: 'GLITCH CROWN', c: 650, lv: 50 },   // these three: ANOMALY stage only
+  { n: 'SOLDIER HELMET', c: 220 }];
+let EYE_TEX = null, CAMO_TEX = null;
 // The gorilla head, measured: crown peaks at y 0.22 (z 0), the dome is about 0.18 high at its sides (x ±0.08),
 // it's about 0.20 wide at y 0.12, the brow juts forward to z -0.128 at y 0.08 and the eyes sit just under it.
 const HEAD_TOP = new V3(0, 0, 0);
@@ -1310,6 +1311,29 @@ function makeCosmetic(i) {
       cubes.forEach((q, k) => { const j = glitch || Math.random() < 0.05 ? 0.012 : 0; q.m.position.set(q.x + (Math.random() - 0.5)*j, q.y + (Math.random() - 0.5)*j, q.z + (Math.random() - 0.5)*j); q.m.material.color.set(Math.floor(t*6 + k) % 3 === 0 ? '#ff3aff' : (glitch ? '#ffffff' : '#4affff')); });
       band.material.color.set(glitch ? '#ffffff' : '#ff3aff');
     };
+  } else if (i === 13) {  // SOLDIER HELMET: a camo steel pot with a rim, a scrim band, goggles pushed up on the front and chin straps
+    if (!CAMO_TEX) { CAMO_TEX = canvasTex(256, 128, (x, w, h) => { x.fillStyle = '#5a6a3a'; x.fillRect(0, 0, w, h);
+      for (const [c, n] of [['#3e4a26', 22], ['#7a7a4a', 16], ['#2a2a1a', 12]]) for (let k = 0; k < n; k++) { x.fillStyle = c; x.beginPath(); x.ellipse(Math.random()*w, Math.random()*h, 8 + Math.random()*20, 5 + Math.random()*12, Math.random()*3, 0, 7); x.fill(); } });
+      CAMO_TEX.wrapS = THREE.RepeatWrapping; CAMO_TEX.repeat.x = 2; }
+    const hm = sub(0, 0.1, 0.012, -0.1);
+    const camo = new THREE.MeshPhongMaterial({ map: CAMO_TEX, shininess: 12, specular: '#333322' }), olive = lam('#3a4424'), strap = lam('#2a2618');
+    add(new THREE.SphereGeometry(0.128, 28, 14, 0, Math.PI*2, 0, Math.PI/2), camo, 0, 0, 0, 0, 0, 0, hm).scale.set(1, 0.92, 1.1);
+    add(new THREE.CylinderGeometry(0.13, 0.146, 0.026, 32, 1, true), new THREE.MeshPhongMaterial({ map: CAMO_TEX, shininess: 12, side: THREE.DoubleSide }), 0, -0.004, 0, 0, 0, 0, hm).scale.set(1, 1, 1.1);
+    add(new THREE.TorusGeometry(0.146, 0.006, 6, 32), olive, 0, -0.017, 0, Math.PI/2, 0, 0, hm).scale.set(1, 1.1, 1);
+    add(new THREE.TorusGeometry(0.124, 0.008, 6, 32), lam('#1e2214'), 0, 0.045, 0, Math.PI/2, 0, 0, hm).scale.set(1, 1.1, 1);   // the band
+    for (let k = 0; k < 7; k++) { const a = -0.5 + k*0.55; add(new THREE.BoxGeometry(0.018, 0.04, 0.006), lam(k % 2 ? '#4a5a2a' : '#6a6a3a'), Math.sin(a)*0.126, 0.05, Math.cos(a)*0.138, 0.2, a, 0, hm); }   // scrim stuck in the band
+    // goggles pushed up on the front
+    const gg = new THREE.Group(); gg.position.set(0, 0.062, -0.122); gg.rotation.x = -0.55; hm.add(gg);
+    for (const s of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.024, 0.026, 0.02, 18), strap, s*0.033, 0, 0, Math.PI/2, 0, 0, gg);
+      add(new THREE.CircleGeometry(0.02, 18), new THREE.MeshPhongMaterial({ color: '#2a3a2a', specular: '#ffffff', shininess: 140, emissive: '#0a1a0a' }), s*0.033, 0, -0.011, 0, Math.PI, 0, gg);
+    }
+    add(new THREE.BoxGeometry(0.02, 0.012, 0.012), strap, 0, 0, 0, 0, 0, 0, gg);
+    // chin straps hanging loose either side, with buckles
+    for (const s of [-1, 1]) {
+      add(new THREE.BoxGeometry(0.008, 0.09, 0.016), strap, s*0.13, -0.06, 0.01, 0, 0, s*0.1, hm);
+      add(new THREE.BoxGeometry(0.012, 0.014, 0.02), shiny('#9a9a8a', '#ffffff', 80), s*0.133, -0.1, 0.01, 0, 0, 0, hm);
+    }
   }
   if (g.userData.anim) cosAnims.add(g);
   return g;
@@ -1369,7 +1393,7 @@ function gainXP(n, why) {
   if (why) flash('+' + n + ' MUTAGEN  ' + why, 'rgba(40,70,20,.92)');
   if (now.L > myLevel) {
     const from = myLevel, was = stageOf(from); myLevel = now.L;
-    let reward = 0; for (let L = from + 1; L <= myLevel; L++) reward += 3 + Math.floor(L/2);
+    let reward = 0; for (let L = from + 1; L <= myLevel; L++) reward += 5 + L;
     coins += reward; saveProgress();
     levelUpFx(reward, stageOf(myLevel) !== was ? stageOf(myLevel) : null);
     sendProf?.(myProf()); refreshBoard(); if (accReady) drawAcc();
@@ -1502,11 +1526,11 @@ function coinTick(dt) {
     if (!mode || dead) continue;
     if (hands.some(h => h.last.distanceTo(c.m.position) < 0.13) || eyeH.distanceTo(c.m.position) < 0.3) {
       c.on = false; c.m.visible = false; c.next = now + 45000 + Math.random()*90000;
-      coins++; saveProgress(); drawWrist(); pcDraw(); if (!isSafe(c.m.position)) objEvent('coin');
+      coins += 3; saveProgress(); drawWrist(); pcDraw(); if (!isSafe(c.m.position)) objEvent('coin');
       for (let k = 0; k < 18; k++) emit(c.m.position, '#ffd24a', 1.2, 0.6, 2);
       for (const h of hands) pulse(h, 0.5, 40);
       if (ac) { const t = ac.currentTime; tone('triangle', 1320, 1500, t, 0.12, 0.12); tone('triangle', 1760, 2100, t + 0.08, 0.22, 0.1); }
-      flash('+1 coin  (' + coins + ')', 'rgba(110,80,10,.85)');
+      flash('+3 coins  (' + coins + ')', 'rgba(110,80,10,.85)');
     }
   }
 }
@@ -1529,7 +1553,8 @@ const ACC = (() => {
   for (const d of [2.3, 4.2]) for (const dx of [-2.1, -1.1, 1.1, 2.1]) spots.push([cx + dx, at(d), 0.95]);
   spots.push([cx, at(SD - 1.1), 1.0 + 0.32]);          // on top of the counter, raised on a little plinth
   for (const dx of [-2.4, -1.2, 1.2]) spots.push([cx + dx, at(5.45), 0.95]);   // the ANOMALY stands, in the back row
-  const order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  spots.push([cx + 2.4, at(5.45), 0.95]);                // the soldier helmet
+  const order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
   const items = [];
   const trim = shiny('#b08a3a', '#ffe9a8', 60, '#201400'), body = shiny('#1c1a22', '#55556a', 30);
   const topMat = new THREE.MeshBasicMaterial({ color: '#fff2d8' });
@@ -3726,12 +3751,20 @@ function pcDraw() {
     line('TYPE A NEW NAME (UP TO 12), THEN ENTER.', DIM, 28);
     y += 10; line('> ' + pcBuf.NAME + cursor, G, 52);
   } else if (pcPage === 'COLOR') {
-    line('COLOR CODE: ' + myColor.toUpperCase());
-    x.fillStyle = myColor; x.fillRect(760, 96, 200, 90);
-    line('TYPE 6 CHARACTERS (0-9, A-F), THEN ENTER.', DIM, 28);
-    line('E.G. 7A4A2A BROWN, 4A7FD9 BLUE, D94848 RED', DIM, 26);
-    y += 10; line('> #' + pcBuf.COLOR + cursor, G, 52);
-    if (pcBuf.COLOR.length === 6) { x.fillStyle = '#' + pcBuf.COLOR; x.fillRect(760, y - 90, 200, 70); }
+    // a colour code is three numbers, 0 to 9: how much red, green and blue
+    const rgb = colRGB(), NM = ['RED', 'GREEN', 'BLUE'], CC = ['#ff5a5a', '#5aff7a', '#6a9aff'];
+    line('PRESS R, G OR B, THEN A NUMBER 0-9.', DIM, 28);
+    y += 8;
+    for (let i = 0; i < 3; i++) {
+      const sel = colSel === i;
+      x.fillStyle = sel ? CC[i] : DIM; x.font = '700 42px "Courier New", monospace'; x.fillText((sel ? '> ' : '  ') + NM[i], 36, y);
+      x.fillText(String(rgb[i]), 330, y);
+      for (let k = 0; k < 9; k++) { x.fillStyle = k < rgb[i] ? CC[i] : '#10201a'; x.fillRect(400 + k*38, y - 22, 32, 44); }
+      if (sel) { x.strokeStyle = CC[i]; x.lineWidth = 3; x.strokeRect(396, y - 26, 9*38 + 2, 52); }
+      y += 76;
+    }
+    x.fillStyle = myColor; x.fillRect(780, 110, 200, 210); x.strokeStyle = G; x.lineWidth = 4; x.strokeRect(780, 110, 200, 210);
+    y += 6; line('YOUR CODE: ' + rgb.join(' '), G, 40);
   } else if (pcPage === 'TURN') {
     line('RIGHT THUMBSTICK TURNS YOU.', DIM, 28);
     line(opt(turnMode === 'snap', '1 SNAP TURN') + '   ' + opt(turnMode === 'smooth', '2 SMOOTH'));
@@ -3747,6 +3780,7 @@ function pcDraw() {
     for (const S of STAGES) line((lv.L >= S[0] ? '■ ' : '□ ') + 'LV ' + String(S[0]).padEnd(3) + S[1].padEnd(11) + S[3].toUpperCase(), lv.L >= S[0] ? S[2] : '#55505a', 24);
     y += 4; line('OBJECTIVE: ' + curObj().t + '  ' + Math.floor(objState.p) + '/' + curObj().n + '  +' + curObj().xp, '#9fd0ff', 24);
     line('SECRET ROOMS ' + foundSecrets.size + '/' + SECRETS.length + '   ARTIFACTS ' + artsFound + '   ESCAPE +40  DIVE +25  OUTLAST +60', DIM, 22);
+    if (lv.L < MAX_LEVEL) line('PRESS 1: BUY THE REST OF THIS LEVEL FOR ' + buyCost() + ' COINS  (YOU HAVE ' + coins + ')', buyArmed > performance.now() ? '#ffd24a' : '#c8a040', 22);
   } else if (pcPage === 'MIC') {
     line('VOICE CHAT: ' + (micStream ? 'ON' : 'OFF') + (micStream ? '    MIC: ' + (micMuted ? 'MUTED' : 'LIVE') : ''));
     if (micError) line(micError, '#ff6a5a', 28);
@@ -3760,8 +3794,8 @@ function pcDraw() {
     line('SHOVE DOWN HARD AND LET GO TO JUMP.', G, 30);
     line('SOMETHING ROAMS THE MALL. IF IT SEES', '#ff6a5a', 30);
     line('YOU, RUN BACK HERE. IT CAN\'T GET IN.', '#ff6a5a', 30);
-    line('FIND COINS IN THE OPEN STORES. SPEND THEM', G, 30);
-    line('IN ACCESSORIES, STRAIGHT ACROSS THE MALL.', G, 30);
+    line('ROB STORES WITH A RED LAMP: GRIP THE LOOT,', G, 30);
+    line('BRING IT HERE TO SELL. SPEND IN ACCESSORIES.', G, 30);
     line('PRESS PLAY ON THE RED STAND TO BE IT.', '#ff6a5a', 30);
     line('GRIP A BUTT CHEEK AND YANK TO RIP IT.', G, 30);
     line('LET GO OF GRIP TO THROW IT.', G, 30);
@@ -3803,6 +3837,11 @@ function addKey(label, x, z, w, bg) {
   addKey('ENTER', 0.4, front - 0.11, 0.24, '#1d5a2a');
 }
 const pcClick = () => { if (ac) tone('square', 1400, 900, ac.currentTime, 0.04, 0.05, 3000); };
+// colour codes: R, G and B each 0-9, like a mixing desk
+var colSel = 0, buyArmed = 0;
+function colRGB() { return [0, 1, 2].map(i => Math.round(parseInt(String(myColor).slice(1 + i*2, 3 + i*2), 16)/255*9) || 0); }
+// buying a mutation level outright: the rest of the current level, at a bit over a third of a coin a mutagen
+function buyCost() { const lv = levelOf(totalXP); return Math.ceil((lv.need - lv.into)*0.35); }
 function setMyColor(c) {
   myColor = c; store('cc_color', c);
   myArms.forEach(a => a.mat.emissive.set(c));
@@ -3884,22 +3923,34 @@ async function switchRoom(code) {
 function pcPress(label) {
   pcClick(); pcNote = '';
   if (PAGES.includes(label)) { pcPage = label; return; }
-  const text = pcPage === 'ROOM' || pcPage === 'NAME' || pcPage === 'COLOR';
+  const text = pcPage === 'ROOM' || pcPage === 'NAME';
   if (label === 'DEL') { if (text) pcBuf[pcPage] = pcBuf[pcPage].slice(0, -1); return; }
   if (label === 'ENTER') {
     if (pcPage === 'ROOM') { switchRoom(pcBuf.ROOM); pcBuf.ROOM = ''; }
     else if (pcPage === 'NAME') {
       if (pcBuf.NAME) { myName = pcBuf.NAME; store('cc_name', myName); sendProf?.(myProf()); refreshBoard(); pcNote = 'NAME SAVED'; pcBuf.NAME = ''; }
-    } else if (pcPage === 'COLOR') {
-      if (pcBuf.COLOR.length === 6) { setMyColor('#' + pcBuf.COLOR.toLowerCase()); pcNote = 'COLOR SAVED'; pcBuf.COLOR = ''; }
-      else pcNote = 'A COLOR CODE NEEDS 6 CHARACTERS';
     }
+
     return;
   }
   if (pcPage === 'ROOM' || pcPage === 'NAME') { if (pcBuf[pcPage].length < 12) pcBuf[pcPage] += label; return; }
   if (pcPage === 'COLOR') {
-    if (!/^[0-9A-F]$/.test(label)) { pcNote = 'ONLY 0-9 AND A-F IN A COLOR CODE'; return; }
-    if (pcBuf.COLOR.length < 6) pcBuf.COLOR += label; return;
+    const ch = 'RGB'.indexOf(label);
+    if (ch >= 0) { colSel = ch; return; }
+    if (!/^[0-9]$/.test(label)) { pcNote = 'PRESS R, G OR B, THEN 0-9'; return; }
+    const rgb = colRGB(); rgb[colSel] = +label;
+    setMyColor('#' + rgb.map(v => Math.round(v*255/9).toString(16).padStart(2, '0')).join(''));
+    return;
+  }
+  if (pcPage === 'MUTATE') {
+    if (label !== '1') return;
+    const lv = levelOf(totalXP), left = lv.need - lv.into, cost = buyCost();
+    if (lv.L >= MAX_LEVEL) { pcNote = 'YOU CAN\'T MUTATE ANY FURTHER'; return; }
+    if (coins < cost) { pcNote = 'THAT COSTS ' + cost + ' COINS. YOU HAVE ' + coins + '.'; buyArmed = 0; return; }
+    if (performance.now() > buyArmed) { buyArmed = performance.now() + 4000; pcNote = 'PRESS 1 AGAIN TO PAY ' + cost + ' COINS'; return; }
+    buyArmed = 0; coins -= cost; saveProgress(); if (accReady) drawAcc();
+    gainXP(left, 'BOUGHT WITH COINS'); jingle(); pcNote = 'BOUGHT LV ' + myLevel;
+    return;
   }
   if (pcPage === 'TURN') {
     const n = +label;
@@ -4195,6 +4246,147 @@ function mutTick(dt) {
   }
 }
 
+// ---------- robbing the stores: grab the loot (grip), carry it back to a safe zone and it sells for coins.
+// Lifting anything sets off that store's alarm, and the Lurker comes to see what the noise was. ----------
+const LOOT_TYPES = {
+  robot: { n: 'TOY ROBOT', v: 25 }, teddy: { n: 'TEDDY BEAR', v: 20 },
+  boombox: { n: 'BOOMBOX', v: 45 }, guitar: { n: 'GUITAR', v: 60 },
+  jeans: { n: 'STACK OF JEANS', v: 20 }, sneakers: { n: 'SNEAKERS', v: 35 },
+  console: { n: 'GAME CONSOLE', v: 55 }, cart: { n: 'RARE CARTRIDGE', v: 30 }
+};
+function makeLoot(type) {
+  const g = new THREE.Group();
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  if (type === 'robot') {
+    const tin = shiny('#c8ccd4', '#ffffff', 90), red = lam('#d83a2a');
+    add(new THREE.BoxGeometry(0.12, 0.14, 0.08), tin, 0, 0.1, 0); add(new THREE.BoxGeometry(0.09, 0.08, 0.07), tin, 0, 0.21, 0);
+    for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.035, 0.05, 0.05), red, s*0.03, 0.015, 0); add(new THREE.BoxGeometry(0.03, 0.1, 0.03), red, s*0.08, 0.11, 0); add(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe04a' }), s*0.022, 0.215, -0.036); }
+    add(new THREE.CylinderGeometry(0.004, 0.004, 0.06), tin, 0, 0.28, 0); add(new THREE.SphereGeometry(0.012, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff4040' }), 0, 0.31, 0);
+  } else if (type === 'teddy') {
+    const fur = lam('#9a6a3a'), snout = lam('#d8b080');
+    add(new THREE.SphereGeometry(0.075, 14, 10), fur, 0, 0.075, 0).scale.set(1, 1.1, 0.9); add(new THREE.SphereGeometry(0.06, 14, 10), fur, 0, 0.19, 0);
+    add(new THREE.SphereGeometry(0.025, 10, 8), snout, 0, 0.18, -0.052);
+    for (const s of [-1, 1]) { add(new THREE.SphereGeometry(0.022, 8, 6), fur, s*0.045, 0.24, 0); add(new THREE.SphereGeometry(0.03, 8, 6), fur, s*0.07, 0.1, -0.02); add(new THREE.SphereGeometry(0.008, 6, 4), new THREE.MeshBasicMaterial({ color: '#111' }), s*0.02, 0.2, -0.055); }
+    add(new THREE.TorusGeometry(0.05, 0.008, 6, 16), lam('#c83040'), 0, 0.14, 0, Math.PI/2);
+  } else if (type === 'boombox') {
+    const body = shiny('#2a2a30', '#8a8aa0', 40), grill = lam('#111114'), chrome = shiny('#d8d8e0', '#ffffff', 120);
+    add(new THREE.BoxGeometry(0.36, 0.18, 0.09), body, 0, 0.09, 0);
+    for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(0.055, 0.055, 0.01, 20), grill, s*0.11, 0.085, -0.046, Math.PI/2); add(new THREE.TorusGeometry(0.055, 0.006, 6, 20), chrome, s*0.11, 0.085, -0.048); }
+    add(new THREE.BoxGeometry(0.1, 0.04, 0.01), new THREE.MeshBasicMaterial({ color: '#4affb0' }), 0, 0.12, -0.046);
+    add(new THREE.TorusGeometry(0.1, 0.008, 6, 20, Math.PI), chrome, 0, 0.18, 0);
+  } else if (type === 'guitar') {
+    const wood = shiny('#c86a20', '#ffd0a0', 60), dark = lam('#2a1a10');
+    const a = add(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 22), wood, 0, 0.03, 0); const b = add(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 22), wood, 0.16, 0.03, 0);
+    add(new THREE.CylinderGeometry(0.035, 0.035, 0.062, 16), dark, 0.05, 0.03, 0);
+    add(new THREE.BoxGeometry(0.42, 0.025, 0.045), dark, 0.42, 0.045, 0); add(new THREE.BoxGeometry(0.09, 0.03, 0.07), dark, 0.67, 0.045, 0);
+  } else if (type === 'jeans') {
+    for (let k = 0; k < 4; k++) { const m = add(new THREE.BoxGeometry(0.3, 0.045, 0.22), lam(['#3a5a9a', '#2a4a80', '#4a6aaa', '#22385e'][k]), (Math.random() - 0.5)*0.03, 0.023 + k*0.047, (Math.random() - 0.5)*0.03); m.rotation.y = (Math.random() - 0.5)*0.2; }
+    add(new THREE.BoxGeometry(0.06, 0.004, 0.04), lam('#c89a50'), 0.1, 0.19, -0.05);
+  } else if (type === 'sneakers') {
+    add(new THREE.BoxGeometry(0.32, 0.12, 0.2), lam('#e86a2a'), 0, 0.06, 0); add(new THREE.BoxGeometry(0.33, 0.03, 0.21), lam('#1a1a1a'), 0, 0.135, 0);
+    for (const s of [-1, 1]) { const shoe = add(new THREE.BoxGeometry(0.06, 0.05, 0.13), lam('#f4f4f4'), s*0.06, 0.175, 0); add(new THREE.BoxGeometry(0.062, 0.015, 0.13), lam('#d82a4a'), s*0.06, 0.155, 0); }
+  } else if (type === 'console') {
+    const white = shiny('#ececf0', '#ffffff', 80);
+    add(new THREE.BoxGeometry(0.3, 0.06, 0.22), white, 0, 0.03, 0); add(new THREE.BoxGeometry(0.31, 0.01, 0.01), new THREE.MeshBasicMaterial({ color: '#3aa8ff' }), 0, 0.04, -0.112);
+    const pad = add(new THREE.BoxGeometry(0.13, 0.03, 0.07), lam('#222228'), 0, 0.075, 0.02); pad.rotation.y = 0.3;
+  } else {
+    add(new THREE.BoxGeometry(0.14, 0.18, 0.03), lam('#5a2a8a'), 0, 0.09, 0);
+    add(new THREE.BoxGeometry(0.11, 0.08, 0.002), new THREE.MeshBasicMaterial({ color: '#ffd24a' }), 0, 0.12, -0.016);
+    add(new THREE.BoxGeometry(0.14, 0.03, 0.032), lam('#d0d0d8'), 0, 0.02, 0);
+  }
+  return g;
+}
+function priceTag(v) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#ffd24a'; x.beginPath(); x.roundRect(4, 6, 120, 52, 14); x.fill(); x.fillStyle = '#3a2800'; x.font = '900 36px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$' + v, 64, 34);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); s.scale.set(0.16, 0.08, 1); return s;
+}
+const ROB = { 'TOY BARN': ['robot', 'teddy'], 'SOUND SHACK': ['boombox', 'guitar'], 'JEANS DEPOT': ['jeans', 'sneakers'], 'GAME VAULT': ['console', 'cart'] };
+const loot = [], robStores = [];
+for (const [cx, side, name, kind] of OPEN_STORES) {
+  if (!ROB[name]) continue;
+  const at = d => side*(MZ + 0.5 + d);
+  const S = { name, cx, side, alarm: 0, door: new V3(cx, 0, side*(MZ - 1)) };
+  // a red ROB-ME lamp over the doorway that spins and flashes when the alarm is going
+  S.lamp = glowSprite('#ff2020', 1.4, 0); S.lamp.position.set(cx, DOOR_H + 0.25, side*(MZ - 0.1)); scene.add(S.lamp);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshLambertMaterial({ color: '#701010', emissive: '#ff2020', emissiveIntensity: 0.15 }));
+  bulb.position.set(cx, DOOR_H + 0.12, side*(MZ + 0.05)); scene.add(bulb); S.bulb = bulb;
+  robStores.push(S);
+  const second = kind === 'arcade' ? new V3(cx - 1.5, 1.8, at(2.6)) : kind === 'racks' ? new V3(cx + 1.5, 0, at(3.5)) : new V3(cx - 1.5 - 0.22, 1.1, at(3.5));
+  for (const spot of [new V3(cx, 1.0, at(SD - 1.1)), second]) loot.push({ S, spot, on: false, next: performance.now() + 2000 + Math.random()*8000, g: null, hand: -1, vy: 0, back: 0 });
+}
+function placeLoot(L) {
+  if (L.g) scene.remove(L.g);
+  L.type = ROB[L.S.name][Math.floor(Math.random()*2)];
+  L.g = makeLoot(L.type); L.g.scale.setScalar(1.5); L.g.position.copy(L.spot); L.g.rotation.y = Math.random()*Math.PI*2; scene.add(L.g);
+  const glow = glowSprite('#ffc84a', 0.7, 0.35); glow.position.y = 0.12; L.g.add(glow);
+  L.tag = priceTag(LOOT_TYPES[L.type].v); L.tag.position.set(0, 0.42, 0); L.g.add(L.tag);
+  L.on = true; L.hand = -1; L.lifted = false; L.vy = 0; L.back = 0;
+}
+function lootHome(L, ms) { if (L.g) scene.remove(L.g); L.g = null; L.on = false; L.hand = -1; L.next = performance.now() + ms; }
+function alarmFor(S) {
+  if (S.alarm > 0) { S.alarm = 6; return; }
+  S.alarm = 6;
+  flash('ALARM! The ' + S.name.toLowerCase() + ' alarm is going off. Get it back to a safe zone!', 'rgba(140,20,20,.92)');
+  // the Lurker heard that
+  if (!monsterOn() && LK.st !== 'chase' && LK.st !== 'kill' && !LK.kill) { LK.st = 'search'; LK.goal = S.door.clone(); LK.pathT = 0; LK.stuckT = 0; }
+}
+const lootDir = new V3(), handLoot = [null, null], lootGripWas = [false, false];
+function sellLoot(L) {
+  const T = LOOT_TYPES[L.type];
+  coins += T.v; saveProgress(); drawWrist(); pcDraw(); if (accReady) drawAcc();
+  for (let k = 0; k < 40; k++) emit(L.g.position, k % 2 ? '#ffd24a' : '#7dff5a', 1.8, 1, 2);
+  for (const h of hands) pulse(h, 0.8, 150);
+  if (ac) { const t = ac.currentTime; tone('square', 1800, 1800, t, 0.06, 0.06, 4000); tone('triangle', 2600, 2600, t + 0.07, 0.35, 0.09); jingle(); }   // ka-ching
+  flash('SOLD THE ' + T.n + '  +' + T.v + ' coins  (' + coins + ')', 'rgba(150,110,10,.94)');
+  lootHome(L, 60000 + Math.random()*60000);
+}
+function lootTick(dt) {
+  const now = performance.now(), t = now/1000;
+  // alarms: a two-tone whoop, louder the closer you are, and the lamp spins red
+  for (const S of robStores) {
+    const on = S.alarm > 0;
+    if (on) {
+      S.alarm -= dt;
+      if (ac && mode && (S.beat || 0) < t) { S.beat = t + 0.45; const v = 0.03 + near(S.door.distanceTo(eyeH), 30)*0.1; tone('square', 960, 640, ac.currentTime, 0.4, v, 1800); }
+    }
+    S.lamp.material.opacity = on ? (Math.floor(t*6) % 2 ? 0.9 : 0.15) : 0;
+    S.bulb.material.emissiveIntensity = on ? (Math.floor(t*6) % 2 ? 1.4 : 0.2) : 0.15;
+  }
+  const can = mode && !dead && !meMonster;
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i], grip = can && gripOf(h) && !armGone(h);
+    if (grip && !lootGripWas[i] && !handLoot[i]) {
+      let best = null, bd = 0.22;
+      for (const L of loot) if (L.on && L.hand < 0) { const d = h.last.distanceTo(L.g.position.clone().setY(L.g.position.y + 0.08)); if (d < bd) { bd = d; best = L; } }
+      if (best) {
+        best.hand = i; handLoot[i] = best; pulse(h, 0.5, 60);
+        if (!best.lifted) { best.lifted = true; alarmFor(best.S); }
+        if (ac) tone('triangle', 300, 420, ac.currentTime, 0.08, 0.06);
+      }
+    }
+    if (!grip && handLoot[i]) { const L = handLoot[i]; handLoot[i] = null; L.hand = -1; L.vy = 0; L.back = now + 90000; }   // dropped
+    lootGripWas[i] = grip;
+  }
+  for (const L of loot) {
+    if (!L.on) { if (now > L.next) placeLoot(L); continue; }
+    L.tag.position.y = 0.42 + Math.sin(t*2 + L.spot.x)*0.02;
+    L.tag.visible = L.hand < 0;
+    if (L.hand >= 0) {
+      if (!can) { handLoot[L.hand] = null; L.hand = -1; L.vy = 0; L.back = now + 90000; continue; }
+      const h = hands[L.hand]; L.g.position.copy(h.last); L.g.position.y -= 0.1; camera.getWorldDirection(lootDir); L.g.rotation.y = Math.atan2(-lootDir.x, -lootDir.z);
+      if (isSafe(L.g.position)) { handLoot[L.hand] = null; sellLoot(L); }
+      continue;
+    }
+    if (L.lifted) {   // dropped somewhere: it falls, and if it lands in a safe zone it still counts
+      const floor = groundAt(L.g.position.x, L.g.position.z, L.g.position.y + 0.3);
+      if (L.g.position.y > floor + 0.001) { L.vy -= 9.8*dt; L.g.position.y = Math.max(floor, L.g.position.y + L.vy*dt); }
+      if (isSafe(L.g.position) && mode) { sellLoot(L); continue; }
+      if (now > L.back) lootHome(L, 20000);   // left lying around too long: the store gets it back
+    }
+  }
+}
+
 const clock = new THREE.Clock();
 let pickTimer = 0, wasSafe = true;
 renderer.setAnimationLoop(() => {
@@ -4222,7 +4414,7 @@ renderer.setAnimationLoop(() => {
   cosTick();
   accTick(dt);
   goreTick(dt);
-  xpTick(dt); artTick(dt); mutTick(dt);
+  xpTick(dt); artTick(dt); mutTick(dt); lootTick(dt);
   limbTick(dt);
   heartTick(dt);
   lurkTick(dt);
