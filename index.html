@@ -13,13 +13,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#05060a;font:16px/1.5 
 canvas{display:block}
 #splash{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;cursor:pointer;text-align:center;transition:opacity .5s;color:#0f3d12;
   font-family:Verdana,Tahoma,Geneva,sans-serif;
-  background-color:#03140a;
-  background-image:linear-gradient(45deg,#0a3d17 25%,transparent 25%,transparent 75%,#0a3d17 75%),linear-gradient(45deg,#0a3d17 25%,transparent 25%,transparent 75%,#0a3d17 75%);
-  background-size:32px 32px;background-position:0 0,16px 16px}
-#splash::after{content:'';position:absolute;inset:0;pointer-events:none;
-  background:repeating-linear-gradient(0deg,rgba(57,255,20,.05) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,rgba(57,255,20,.14) 0%,transparent 45%,rgba(0,0,0,.55) 100%)}
+  background:#03140a center/cover no-repeat;image-rendering:pixelated}
 #splash.gone{opacity:0;pointer-events:none}
-.win{position:relative;z-index:1;width:min(420px,92vw);background:#ffffff;border:3px solid #0f3d12;box-shadow:8px 8px 0 #0f3d12,0 0 40px rgba(57,255,20,.55)}
+.win{position:relative;z-index:1;width:min(420px,92vw);background:#ffffff;border:3px solid #0f3d12;box-shadow:8px 8px 0 #0f3d12,0 0 0 3px #39ff14}
 .win .tb{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 10px;background:linear-gradient(180deg,#9cff57 0%,#43c22b 55%,#2e9a1c 100%);border-bottom:3px solid #0f3d12;
   font:10px/1 'Press Start 2P',monospace;color:#fff;text-shadow:2px 2px 0 #0f3d12;text-align:left}
 .win .tb span{flex:1}
@@ -27,7 +23,7 @@ canvas{display:block}
 .win .body{padding:16px 18px 14px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .logo{margin:0;font:22px/1.25 'Press Start 2P',monospace;color:#7dea3c;letter-spacing:1px;text-shadow:3px 3px 0 #0f3d12,-1px -1px 0 #0f3d12,1px -1px 0 #0f3d12,-1px 1px 0 #0f3d12}
 .tag{font:bold 11px Verdana,sans-serif;color:#2e7d32;letter-spacing:.06em}
-#face{width:min(210px,50vw,30vh);height:auto;image-rendering:pixelated;border:3px solid #0f3d12;background:#e9fbe2;padding:6px;box-shadow:4px 4px 0 #7dea3c}
+#face{width:min(210px,50vw,30vh);height:auto;image-rendering:pixelated;image-rendering:crisp-edges;border:3px solid #0f3d12;background:#e9fbe2;padding:6px;box-shadow:4px 4px 0 #7dea3c}
 #bar{width:100%;height:22px;padding:3px;background:#fff;border:3px solid #0f3d12;box-shadow:inset 2px 2px 0 #c8eebd}
 #bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#3fbf24 0 12px,#9cff57 12px 14px,transparent 14px 17px);transition:width .3s}
 #status{font:10px/1.6 'Press Start 2P',monospace;min-height:1.6em;color:#0f3d12}
@@ -45,14 +41,34 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
     <div class="body">
       <h2 class="logo">HOLLOW<br>CANOPY</h2>
       <div class="tag">~*~ a vr mall horror game ~*~</div>
-      <img id="face" src="face.png" alt="" width="300" height="400">
+      <img id="face" src="pixelface.png" alt="" width="64" height="85">
       <div id="bar"><i></i></div>
       <div id="status">Loading…</div>
       <div class="foot"><span>v1.0 beta</span><span>best viewed in VR</span></div>
     </div>
   </div>
 </div>
-<p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
+<script>
+// the loading screen's background: a tiny dark-green picture with a dithered neon glow, blown up with hard pixel edges
+(() => {
+  const W = 96, H = 54, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), img = x.createImageData(W, H), d = img.data;
+  const bayer = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  const pal = [[2, 12, 6], [3, 20, 10], [5, 32, 14], [8, 48, 20], [11, 68, 26], [16, 96, 32], [26, 140, 38]];
+  let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647)/2147483647;
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+    const dx = (i - W/2)/(W*0.55), dy = (y - H/2)/(H*0.55), r = Math.sqrt(dx*dx + dy*dy);
+    let v = Math.max(0, 1 - r)*(pal.length - 1.2) + 0.6 + (bayer[y % 4][i % 4]/16 - 0.5);
+    if (y % 2) v -= 0.35;                                  // chunky scanlines
+    let k = Math.max(0, Math.min(pal.length - 1, Math.floor(v)));
+    let col = pal[k];
+    if (rnd() < 0.012) col = [57, 255, 20];                // the odd neon pixel
+    const o = (y*W + i)*4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
+})();
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
