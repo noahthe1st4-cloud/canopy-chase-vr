@@ -2048,7 +2048,7 @@ function setMonsterLook(p, look) {
   p.avatar.scale.setScalar(s);
   u.label.visible = !big;
   if (u.cos) u.cos.visible = !big;
-  for (const m of p.hands) { m.userData.claws.visible = look === 'lurk'; m.scale.setScalar(look === 'lurk' ? 1.8 : look === 'saw' ? 1.4 : 1); }
+  for (const m of p.hands) { m.userData.claws.visible = look === 'lurk'; m.scale.setScalar(look === 'lurk' ? 1.8 : look === 'saw' ? 0.5 : 1); }
   for (const a of p.arms) { a.thick = big ? 2.2 : 1; a.len = big ? 1.5 : 1; a.mat.color.set(look === 'lurk' ? '#120808' : look === 'saw' ? '#2a2522' : '#1c1b1d'); a.mat.emissive.set(look === 'lurk' ? '#3a0000' : look === 'saw' ? '#3a1800' : p.color); }
 }
 // while a player is the monster: their growls, the red edge when they're close, their grabs, their timer
@@ -2746,48 +2746,126 @@ extraBodies.push({ g: statue, color: () => '#3a0000' });
 // Swing a running saw through a player to cut them in half.
 const SAW_LEVEL = 20;
 let monType = 'lurk', monStage = 1, monPulls = 0;            // what the current monster is (mine or someone else's)
-const metal = (c, s = 60) => new THREE.MeshPhongMaterial({ color: c, shininess: s, specular: '#888888' });
-const ENGINE_MAT = metal('#d8661a', 40), DARK_MAT = metal('#26262a', 80), STEEL_MAT = metal('#b8bcc4', 120);
-const CHAIN_TEX = (() => {
-  const c = document.createElement('canvas'); c.width = 32; c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#303034'; x.fillRect(0, 0, 32, 64);
-  x.fillStyle = '#d8dce4'; for (let y = 0; y < 64; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(8, y + 8); x.lineTo(0, y + 16); x.fill(); x.beginPath(); x.moveTo(32, y + 8); x.lineTo(24, y + 16); x.lineTo(32, y + 24); x.fill(); }
-  x.fillStyle = '#8a8e96'; for (let y = 4; y < 64; y += 8) x.fillRect(12, y, 8, 4);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 9); return t;
+const metal = (c, s = 60, e = '#000000') => new THREE.MeshPhongMaterial({ color: c, shininess: s, specular: '#888888', emissive: e });
+const ENGINE_MAT = metal('#e0661a', 40, '#2a0e00'), DARK_MAT = metal('#202024', 80), STEEL_MAT = metal('#c4c8d0', 140, '#15161a');
+const TOOTH_MAT2 = metal('#e8ecf2', 160, '#2a2a30'), LINK_MAT = metal('#3a3a40', 90);
+const BLOOD_MAT = new THREE.MeshLambertMaterial({ color: '#5a0008', emissive: '#200002', polygonOffset: true, polygonOffsetFactor: -2 });
+const HANDLE_MAT = metal('#e01818', 60, '#500000');
+const HAZARD_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#f2c200'; x.fillRect(0, 0, 128, 64); x.fillStyle = '#141414';
+  for (let i = -64; i < 128; i += 32) { x.beginPath(); x.moveTo(i, 64); x.lineTo(i + 16, 64); x.lineTo(i + 80, 0); x.lineTo(i + 64, 0); x.fill(); }
+  x.strokeStyle = '#141414'; x.lineWidth = 6; x.strokeRect(3, 3, 122, 58);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-const CHAIN_MAT = new THREE.MeshPhongMaterial({ map: CHAIN_TEX, shininess: 90, specular: '#cccccc' });
-// one saw: an orange motor housing at the wrist and a bar with a running chain, pointing along +Z
+const HAZARD_MAT = new THREE.MeshPhongMaterial({ map: HAZARD_TEX, shininess: 30, emissive: '#2a2000' });
+// the bar's outline: flat at the motor end, rounded at the nose, pointing along +Z from z = 0 to len
+function barGeo(len, w) {
+  const s = new THREE.Shape(); s.moveTo(-w/2, 0); s.lineTo(-w/2, len); s.absarc(0, len, w/2, Math.PI, 0, true); s.lineTo(w/2, 0); s.lineTo(-w/2, 0);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.01, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 12 });
+  g.translate(0, 0, -0.005); g.rotateX(Math.PI/2); return g;
+}
+const BLADES = new Set();
+let chainPhase = 0, chainSpeed = 3;
+const SAWTOOTH_GEO = new THREE.BoxGeometry(0.016, 0.011, 0.012).translate(0.006, 0, 0);
+const LINK_GEO = new THREE.BoxGeometry(0.009, 0.014, 0.014);
+// one saw. Its origin is the motor housing, which sits sunk into the forearm; the bar runs out past the fist
 function makeBlade(len = 0.55) {
-  const g = new THREE.Group();
-  const house = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.13), ENGINE_MAT); house.position.z = 0.02; g.add(house);
-  const fins = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.02, 0.1), DARK_MAT); fins.position.set(0, 0.05, 0.02); g.add(fins);
-  const chain = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.01, len + 0.02).translate(0, 0, (len + 0.02)/2), CHAIN_MAT); chain.position.z = 0.06; g.add(chain);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.014, len).translate(0, 0, len/2), STEEL_MAT); bar.position.z = 0.06; g.add(bar);
-  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.011, 16, 1, false, 0, Math.PI).rotateY(-Math.PI/2), CHAIN_MAT); tip.position.z = 0.06 + len + 0.01; g.add(tip);
+  const g = new THREE.Group(), W = 0.075, Z0 = 0.07;
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  // motor housing, cooling fins, recoil cover, muffler, chain guard
+  add(new THREE.BoxGeometry(0.12, 0.11, 0.17), ENGINE_MAT, 0, 0, -0.01);
+  for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.124, 0.012, 0.016), DARK_MAT, 0, 0.06, -0.07 + i*0.03);
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 14), DARK_MAT, 0.068, 0, -0.01, 0, 0, Math.PI/2);
+  add(new THREE.CylinderGeometry(0.02, 0.02, 0.022, 10), ENGINE_MAT, 0.079, 0, -0.01, 0, 0, Math.PI/2);
+  add(new THREE.BoxGeometry(0.03, 0.05, 0.06), STEEL_MAT, -0.072, -0.01, 0.0);
+  add(new THREE.BoxGeometry(0.1, 0.07, 0.05), DARK_MAT, 0, 0, Z0 + 0.0);
+  // the bar, its centre groove and rivets
+  add(barGeo(len, W), STEEL_MAT, 0, 0, Z0);
+  for (const y of [-0.0085, 0.0085]) add(new THREE.BoxGeometry(0.012, 0.001, len - 0.06), DARK_MAT, 0, y, Z0 + len/2 + 0.02);
+  for (const y of [-0.009, 0.009]) for (const z of [0.05, 0.09]) add(new THREE.CylinderGeometry(0.006, 0.006, 0.002, 8), DARK_MAT, 0, y, Z0 + z);
+  // old blood baked onto the bar
+  for (let i = 0; i < 6; i++) {
+    const y = i % 2 ? 0.0086 : -0.0086, s = 0.02 + Math.random()*0.035;
+    const b = add(new THREE.CircleGeometry(s, 7), BLOOD_MAT, (Math.random() - 0.5)*0.03, y, Z0 + 0.12 + Math.random()*(len - 0.15), y > 0 ? -Math.PI/2 : Math.PI/2);
+    b.scale.set(1, 0.5 + Math.random(), 1);
+  }
+  // where it bursts out of the arm: a raw ring of flesh with bone splinters
+  add(new THREE.TorusGeometry(0.07, 0.026, 8, 16), fleshMat, 0, 0, -0.1);
+  for (let i = 0; i < 5; i++) { const a = i/5*Math.PI*2 + 0.3; add(new THREE.ConeGeometry(0.009, 0.05, 5), boneMat, Math.cos(a)*0.08, Math.sin(a)*0.08, -0.085, Math.PI/2 - 0.5, 0, 0).lookAt(Math.cos(a)*0.2, Math.sin(a)*0.2, 0.1); }
+  // the running chain: cutting teeth and the links between them, moved along the bar's edge every frame
+  const r = W/2 + 0.004, P = 2*len + Math.PI*r, n = Math.round(P/0.03);
+  const teeth = new THREE.InstancedMesh(SAWTOOTH_GEO, TOOTH_MAT2, n), links = new THREE.InstancedMesh(LINK_GEO, LINK_MAT, n);
+  teeth.frustumCulled = links.frustumCulled = false; g.add(teeth, links);
+  g.userData = { len, Z0, r, P, n, teeth, links };
+  BLADES.add(g); chainUpdate(g);
   return g;
 }
-// the harness and (once running) the Sawback's head gear, in avatar space (head at the origin, facing -Z)
+const cM = new THREE.Matrix4(), cP = new V3(), cN = new V3(), cT = new V3(), cU = new V3(0, 1, 0);
+function chainAt(u, s) {   // point s along the chain path: up one side, round the nose, back down the other
+  const { len, Z0, r } = u;
+  if (s < len) { cP.set(r, 0, Z0 + s); cN.set(1, 0, 0); cT.set(0, 0, 1); return; }
+  s -= len; const arc = Math.PI*r;
+  if (s < arc) { const a = s/r; cN.set(Math.cos(a), 0, Math.sin(a)); cP.set(cN.x*r, 0, Z0 + len + cN.z*r); cT.set(-Math.sin(a), 0, Math.cos(a)); return; }
+  s -= arc; cP.set(-r, 0, Z0 + len - s); cN.set(-1, 0, 0); cT.set(0, 0, -1);
+}
+function chainUpdate(g) {
+  const u = g.userData, step = u.P/u.n;
+  for (let i = 0; i < u.n; i++) {
+    for (const [mesh, off] of [[u.teeth, 0], [u.links, 0.5]]) {
+      const s = ((i + off)*step + chainPhase) % u.P;
+      chainAt(u, s < 0 ? s + u.P : s);
+      cM.makeBasis(cN, cU, cT).setPosition(cP);
+      if (mesh === u.teeth && i % 2) cM.multiply(TILT);
+      mesh.setMatrixAt(i, cM);
+    }
+  }
+  u.teeth.instanceMatrix.needsUpdate = u.links.instanceMatrix.needsUpdate = true;
+}
+const TILT = new THREE.Matrix4().makeRotationZ(0.5);
+const spW = new V3();
+function bladeFX(b, dt, rate) {   // sparks and spatter thrown off the nose
+  if (Math.random() < dt*rate) { b.localToWorld(spW.set(0, 0, b.userData.Z0 + b.userData.len + 0.03)); emit(spW, Math.random() < 0.7 ? '#ffb040' : '#ff5010', 1.6, 0.25, 7); }
+}
+// the harness and (once running) the Sawback's head and face, in avatar space (head at the origin, facing -Z)
 function makeSawParts() {
   const g = new THREE.Group(), hot = new THREE.Group(); g.add(hot); g.userData.hot = hot;
-  const box = (w, h, d, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; return o; };
-  g.add(box(0.24, 0.2, 0.13, ENGINE_MAT, 0, -0.3, 0.2));                 // engine on the back
-  g.add(box(0.2, 0.04, 0.14, DARK_MAT, 0, -0.18, 0.2));                   // cylinder head fins
-  g.add(box(0.06, 0.06, 0.06, DARK_MAT, 0.08, -0.36, 0.28));              // air filter
-  for (const s of [-1, 1]) g.add(box(0.035, 0.03, 0.36, DARK_MAT, s*0.13, -0.27, 0.02, 0.15));   // straps over the shoulders
-  g.add(box(0.28, 0.035, 0.03, DARK_MAT, 0, -0.33, -0.15));               // chest strap
-  g.add(box(0.11, 0.08, 0.05, ENGINE_MAT, 0.07, -0.31, -0.17));           // the starter box on the strap
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.09, 8).rotateZ(Math.PI/2), DARK_MAT); handle.position.set(0.09, -0.27, -0.2); g.add(handle);
-  // running: a saw bar bursting up out of the top of the head, exhaust stacks either side, and a visor with a hot orange slit
-  const top = makeBlade(0.42); top.position.set(0, 0.1, 0.01); top.rotation.x = -Math.PI/2 - 0.25; hot.add(top);
+  const box = (w, h, d, m, x, y, z, rx = 0, par = g) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; par.add(o); return o; };
+  const cyl = (r, h, m, x, y, z, rx, rz, par = g) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); par.add(o); return o; };
+  // the engine pack on the back
+  box(0.3, 0.26, 0.15, ENGINE_MAT, 0, -0.3, 0.22);
+  for (let i = 0; i < 6; i++) box(0.24, 0.012, 0.13, DARK_MAT, 0, -0.15 + i*0.018, 0.22);
+  cyl(0.03, 0.03, HANDLE_MAT, -0.1, -0.16, 0.26, 0, 0);                         // fuel cap
+  box(0.08, 0.08, 0.06, DARK_MAT, 0.09, -0.38, 0.31);                           // air filter
+  cyl(0.02, 0.2, DARK_MAT, 0.14, -0.15, 0.27, 0.2, -0.3);                       // exhaust pipe over the shoulder
+  // straps with buckles
+  for (const s of [-1, 1]) { box(0.05, 0.03, 0.4, DARK_MAT, s*0.13, -0.26, 0.03, 0.15); box(0.04, 0.035, 0.03, STEEL_MAT, s*0.13, -0.29, -0.1); }
+  box(0.32, 0.045, 0.04, DARK_MAT, 0, -0.37, -0.15);
+  // the chest plate: hazard stripes, the recoil drum and a red T-handle
+  const plate = box(0.22, 0.15, 0.02, HAZARD_MAT, 0, -0.3, -0.175);
+  cyl(0.05, 0.035, ENGINE_MAT, 0.05, -0.3, -0.2, Math.PI/2, 0);
+  cyl(0.018, 0.04, DARK_MAT, 0.05, -0.3, -0.23, Math.PI/2, 0);
+  cyl(0.016, 0.11, HANDLE_MAT, 0.05, -0.3, -0.255, 0, Math.PI/2);
+  // running: a saw bursting up out of the skull, an iron mask with burning eyes, a jaw of teeth, shoulder plates
+  const top = makeBlade(0.45); top.position.set(0, 0.1, -0.03); top.scale.setScalar(0.9); aimHead(top, 0); hot.add(top); g.userData.top = top;
+  box(0.22, 0.065, 0.03, DARK_MAT, 0, 0.035, -0.14, 0, hot);
   for (const s of [-1, 1]) {
-    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.3, 10), DARK_MAT); pipe.position.set(s*0.13, 0.02, 0.15); pipe.rotation.z = -s*0.25; hot.add(pipe);
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.007, 6, 12), STEEL_MAT); lip.position.set(s*0.168, 0.165, 0.15); lip.rotation.x = Math.PI/2; hot.add(lip);
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffb030' })); e.position.set(s*0.05, 0.035, -0.158); hot.add(e);
+    const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ff6a00', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); gl.position.set(s*0.05, 0.035, -0.175); gl.scale.setScalar(0.2); hot.add(gl);
+    box(0.13, 0.05, 0.16, STEEL_MAT, s*0.21, -0.16, 0.04, 0, hot).rotation.z = -s*0.45;   // shoulder plates
+    for (let i = 0; i < 3; i++) { const sp = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.07, 5), STEEL_MAT); sp.position.set(s*(0.19 + i*0.03), -0.12 + i*0.01, 0.0 + i*0.04); sp.rotation.z = -s*0.6; hot.add(sp); }
+    cyl(0.024, 0.26, DARK_MAT, s*0.15, 0.03, 0.17, 0, -s*0.22, hot);            // exhaust stacks
   }
-  hot.add(box(0.2, 0.11, 0.025, STEEL_MAT, 0, 0.04, -0.15));
-  const slit = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.02), new THREE.MeshBasicMaterial({ color: '#ff8a1a' })); slit.position.set(0, 0.045, -0.164); slit.rotation.y = Math.PI; hot.add(slit);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ff7a10', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.position.set(0, 0.045, -0.18); glow.scale.set(0.3, 0.12, 1); hot.add(glow);
+  box(0.16, 0.06, 0.03, STEEL_MAT, 0, -0.075, -0.15, 0, hot);                     // jaw grille
+  for (let i = 0; i < 9; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.04, 4), TOOTH_MAT2); t.position.set(-0.064 + i*0.016, -0.03, -0.165); hot.add(t);
+    const b = t.clone(); b.rotation.x = Math.PI; b.position.y = -0.115; hot.add(b); }
+  for (let i = 0; i < 4; i++) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.012 + Math.random()*0.01, 6), BLOOD_MAT); d.position.set(-0.05 + i*0.033, -0.09 - Math.random()*0.02, -0.1665); d.rotation.y = Math.PI; d.scale.y = 2; hot.add(d); }
   return g;
 }
+// the head saw bursts out of the forehead and points up and ahead of wherever the head is looking
+const hA = new V3();
+function aimHead(top, pitch) { const e = 0.3 + clamp(pitch, -1.2, 1.2); top.quaternion.setFromUnitVectors(ZAX, hA.set(0, Math.sin(e), -Math.cos(e))); }
+const shownInScene = o => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
 // ----- sounds -----
 let engine = null;
 function sawNoise() { if (!nbuf) squelch(0.001); return nbuf; }
@@ -2840,19 +2918,23 @@ function cutSFX(vol) {             // biting into someone
   tone('sawtooth', 120, 230, t, 0.35, 0.3*vol, 3000); noiseHit(t, 0.6, 2500, 900, 0.6*vol, 1.5);
 }
 // ----- the local Sawback -----
-const sawRig = (() => {   // what you see on your own chest before it starts: the starter box, the handle and its cord
+const sawRig = (() => {   // what you see on your own chest before it starts: a hazard-striped plate, the recoil drum, a glowing red T-handle and its cord
   const g = new THREE.Group(); g.visible = false; scene.add(g);
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.05), ENGINE_MAT); g.add(box);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.1, 8).rotateZ(Math.PI/2), DARK_MAT); scene.add(handle); handle.visible = false;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.02), HAZARD_MAT); g.add(plate);
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14).rotateX(Math.PI/2), ENGINE_MAT); drum.position.set(0.04, 0, -0.02); g.add(drum);
+  const handle = new THREE.Group(); scene.add(handle); handle.visible = false;
+  handle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.13, 10).rotateZ(Math.PI/2), HANDLE_MAT));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ff3020', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.scale.setScalar(0.24); handle.add(glow);
+  handle.userData.glow = glow;
   const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: '#e8e0c0' })); scene.add(cord); cord.visible = false;
-  return { g, box, handle, cord, rest: new V3(), anchor: new V3() };
+  return { g, handle, cord, rest: new V3(), anchor: new V3() };
 })();
 const myBlades = [makeBlade(), makeBlade()]; myBlades.forEach(b => { b.visible = false; scene.add(b); });
 let sawPull = null, sawNeed = 3;
 const segDist = (p, a, b) => { tE.copy(b).sub(a); const l = tE.lengthSq(); const t = l ? clamp(tF.copy(p).sub(a).dot(tE)/l, 0, 1) : 0; return tF.copy(a).addScaledVector(tE, t).distanceTo(p); };
 function placeBlade(b, elbow, hand) {
   tD.copy(hand).sub(elbow); if (tD.lengthSq() < 1e-6) tD.set(0, 0, -1);
-  b.position.copy(hand); b.quaternion.setFromUnitVectors(ZAX, tD.normalize());
+  b.position.copy(elbow).lerp(hand, 0.75); b.quaternion.setFromUnitVectors(ZAX, tD.normalize());
 }
 function sawLocalTick(dt) {
   const now = performance.now();
@@ -2860,7 +2942,8 @@ function sawLocalTick(dt) {
   const rx = -tB.z, rz = tB.x;
   const R = sawRig, cold = monStage === 0;
   R.anchor.set(tA.x + rx*0.07 + tB.x*0.14, tA.y - 0.34, tA.z + rz*0.07 + tB.z*0.14);
-  R.rest.set(R.anchor.x + rx*0.04 + tB.x*0.04, R.anchor.y + 0.03, R.anchor.z + rz*0.04 + tB.z*0.04);
+  R.rest.set(R.anchor.x + rx*0.04 + tB.x*0.05, R.anchor.y, R.anchor.z + rz*0.04 + tB.z*0.05);
+  R.handle.userData.glow.material.opacity = sawPull ? 0 : 0.45 + 0.4*Math.sin(now/180);
   R.g.visible = R.handle.visible = cold;
   R.g.position.copy(R.anchor); R.g.rotation.y = Math.atan2(-tB.x, -tB.z);
   if (cold) {
@@ -2897,12 +2980,33 @@ function sawLocalTick(dt) {
       if (segDist(head, hands[i].last, tC) < 0.2 || segDist(tE2, hands[i].last, tC) < 0.24) { sawCut(p, i); break; }
     }
   }
+  // the head saw: it rides on your head, aimed up and ahead of where you look; lunge it into someone to cut them
+  myHeadBlade.visible = !cold && !!mode;
+  headWorld(tA);
+  const hv = sawHeadPrev.lengthSq() && tA.distanceTo(sawHeadPrev) < 1 ? tA.distanceTo(sawHeadPrev)/Math.max(dt, 1e-3) : 0;
+  sawHeadPrev.copy(tA); sawHeadSp += (hv - sawHeadSp)*(1 - Math.exp(-12*dt));
+  if (myHeadBlade.visible) {
+    bladeFX(myHeadBlade, dt, 6);
+    const u = myHeadBlade.userData; myHeadBlade.updateMatrixWorld(true);
+    myHeadBlade.localToWorld(hBase.set(0, 0, u.Z0)); myHeadBlade.localToWorld(hTip.set(0, 0, u.Z0 + u.len));
+    if (sawHeadSp > 0.8 && !dead) for (const p of peers.values()) {
+      if (!p.has || isSafe(p.tHead) || ripCool.get(p.id) > now || p.hideUntil > now) continue;
+      const head = p.avatar.position; tE2.copy(head); tE2.y -= 0.28;
+      if (segDist(head, hBase, hTip) < 0.2 || segDist(tE2, hBase, hTip) < 0.24) { sawCut(p, -1); break; }
+    }
+  }
+  for (let i = 0; i < 2; i++) if (myBlades[i].visible) bladeFX(myBlades[i], dt, 5 + rev*20);
+  chainSpeed = 4 + rev*10;
   if (!cold) {
     engineSet(0.3, rev);
     if (Math.random() < dt*6) { headWorld(tA); for (const s of [-1, 1]) { tC.set(tA.x + rx*s*0.2 - tB.x*0.25, tA.y + 0.25, tA.z + rz*s*0.2 - tB.z*0.25); emit(tC, '#3a3a40', 0.4, 1.2, -0.6); } }
   }
 }
-const tE2 = new V3();
+const tE2 = new V3(), hBase = new V3(), hTip = new V3(), sawHeadPrev = new V3();
+let sawHeadSp = 0;
+const myHeadBlade = makeBlade(0.45); myHeadBlade.visible = false; camera.add(myHeadBlade); myHeadBlade.position.set(0, 0.1, -0.04); myHeadBlade.scale.setScalar(0.9); aimHead(myHeadBlade, 0);
+// in your own view only the bar and chain show: the motor would sit right over your eyes
+myHeadBlade.children.forEach(o => { if ([ENGINE_MAT, DARK_MAT, fleshMat, boneMat].includes(o.material) || (o.material === STEEL_MAT && o.geometry.type === 'BoxGeometry')) o.visible = false; });
 const bemMsg = () => ({ id: selfId, on: 1, t: monsterT, m: monType, s: monStage, pl: monPulls });
 function sawPullDone() {
   monPulls++;
@@ -2916,7 +3020,7 @@ function sawIgnite() {
   monStage = 1; sawPull = null;
   sendBem?.(bemMsg());
   startSFX(1);
-  for (const h of hands) { h.mesh.scale.setScalar(1.4); pulse(h, 1, 600); }
+  for (const h of hands) { h.mesh.scale.setScalar(0.5); pulse(h, 1, 600); }   // the fists shrink into the saw housings
   for (const a of myArms) { a.thick = 1.8; a.mat.color.set('#2a2522'); a.mat.emissive.set('#3a1800'); }
   hitFlash.material.color.set('#ff7a10'); hitFlash.material.opacity = 0.7;
   headWorld(tA); for (let k = 0; k < 60; k++) emit(tA, k % 2 ? '#3a3a40' : '#ff8a1a', 1.8, 1.1, -0.3);
@@ -2927,22 +3031,28 @@ function sawCut(p, i) {
   sendSplit?.(d);
   ripCool.set(p.id, performance.now() + 6000);
   goreEffect(d, selfId);
-  cutSFX(1); pulse(hands[i], 1, 400);
+  cutSFX(1); for (const h of i < 0 ? hands : [hands[i]]) pulse(h, 1, 400);
   gainXP(50, 'SAWED IN HALF');
 }
 // ----- every frame, for whoever the Sawback is -----
 let sawSmoke = 0;
 function sawTick(dt) {
-  CHAIN_TEX.offset.y = (CHAIN_TEX.offset.y + dt*9) % 1;
+  chainPhase = (chainPhase + dt*chainSpeed) % 1000;
+  for (const b of BLADES) if (shownInScene(b)) chainUpdate(b);
   if (meMonster && monType === 'saw') return;               // sawLocalTick runs inside the monster tick
-  sawRig.g.visible = sawRig.handle.visible = sawRig.cord.visible = false; myBlades.forEach(b => b.visible = false);
+  sawRig.g.visible = sawRig.handle.visible = sawRig.cord.visible = false; myBlades.forEach(b => b.visible = false); myHeadBlade.visible = false;
+  chainSpeed = 3;
   let vol = 0, rev = 0.15;
   for (const p of peers.values()) {
     const running = p.avatar.userData.look === 'saw';
     if (running && !p.blades) { p.blades = [makeBlade(), makeBlade()]; p.blades.forEach(b => scene.add(b)); }
     if (!p.blades) continue;
     p.blades.forEach((b, i) => { b.visible = running && p.avatar.visible && p.hands[i].visible; if (b.visible) { placeBlade(b, p.arms[i].fore.position, p.hands[i].position); b.scale.setScalar(1.4); } });
+    const u = p.avatar.userData;
+    if (u.sawParts?.visible) { p.pitch = (p.pitch || 0) + ((p.tPitch || 0) - (p.pitch || 0))*Math.min(1, dt*15); aimHead(u.sawParts.userData.top, p.pitch); }
     if (!running) continue;
+    p.blades.forEach(b => b.visible && bladeFX(b, dt, 8)); if (u.sawParts) bladeFX(u.sawParts.userData.top, dt, 6);
+    chainSpeed = 6;
     const dist = p.avatar.position.distanceTo(eyeH);
     vol = Math.max(vol, 0.45*near(dist, 30));
     const mv = p.sawPrev ? p.hands[0].position.distanceTo(p.sawPrev[0]) + p.hands[1].position.distanceTo(p.sawPrev[1]) : 0;
@@ -3145,7 +3255,7 @@ async function connect(roomName) {
       if (!Array.isArray(d) || d.length < 10) return;
       const p = addPeer(id);
       p.tHead.set(d[0], d[1], d[2]); p.tYaw = d[3];
-      p.tL.set(d[4], d[5], d[6]); p.tR.set(d[7], d[8], d[9]);
+      p.tL.set(d[4], d[5], d[6]); p.tR.set(d[7], d[8], d[9]); p.tPitch = Number.isFinite(d[10]) ? d[10] : 0;
       if (!p.has) { p.has = true; p.avatar.position.copy(p.tHead); p.hands[0].position.copy(p.tL); p.hands[1].position.copy(p.tR); }
     });
     setStatus('In room "' + roomName + '". Share the room code with friends.');
@@ -3165,7 +3275,7 @@ function netTick(dt) {
     camera.getWorldDirection(tB);
     const y = Math.atan2(-tB.x, -tB.z);
     const L = hands[0].last, Rh = hands[1].last;
-    sendPose([r3(tA.x), r3(tA.y), r3(tA.z), r3(y), r3(L.x), r3(L.y), r3(L.z), r3(Rh.x), r3(Rh.y), r3(Rh.z)]);
+    sendPose([r3(tA.x), r3(tA.y), r3(tA.z), r3(y), r3(L.x), r3(L.y), r3(L.z), r3(Rh.x), r3(Rh.y), r3(Rh.z), r3(Math.asin(clamp(tB.y, -1, 1)))]);
   }
   const k = 1 - Math.exp(-15*dt);
   for (const p of peers.values()) {
