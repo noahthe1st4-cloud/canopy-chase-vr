@@ -44,11 +44,14 @@ summary{cursor:pointer;font-weight:800}
   <input id="rm" maxlength="24" autocomplete="off">
   <div class="row">
     <button id="vr" class="big" disabled>Checking for VR…</button>
+    <button id="mic" class="big alt">Voice chat: off</button>
   </div>
   <div id="status"></div>
   <details open><summary>How to play</summary>
     <p>VR headset only. Open this page in your headset's browser (Quest Browser works) and press Enter VR. Sound on, for the full effect.</p>
     <p>You have no legs. Push your hands against the ground, walls and branches to move. Push down hard and let go to jump. Right thumbstick snap-turns. You carry a light on your head. When the Hunter gets close, you'll hear your heartbeat. If you're the Hunter, your hands glow red: touch someone to pass the curse on.</p>
+    <p>Butt cheeks: reach behind another player, squeeze the grip button on a cheek and yank to rip it off. Let go to throw it. You can grab loose cheeks off the ground too. They grow back after 20 seconds.</p>
+    <p>Voice chat: press the Voice chat button and allow the microphone. You hear players from where they are, and their name lights up green when they talk. Click the left thumbstick to mute yourself.</p>
   </details>
   <p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
 </div></div>
@@ -320,6 +323,21 @@ function labelSprite(text, color = '#e8e0d0', bg = 'rgba(12,11,13,.8)') {
   s.scale.set(0.6, 0.15, 1);
   return s;
 }
+// wide one-line message, used for pop-up notices in front of the player
+function msgSprite(text, bg = 'rgba(70,20,60,.85)') {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 80;
+  const x = c.getContext('2d');
+  x.fillStyle = bg; x.beginPath(); x.roundRect(4, 4, 1016, 72, 36); x.fill();
+  x.fillStyle = '#ffffff'; x.font = '800 40px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(text, 512, 43);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  s.scale.set(0.64, 0.05, 1); s.renderOrder = 10;
+  return s;
+}
+// butt cheeks
+const CHEEK_GEO = new THREE.SphereGeometry(0.085, 14, 10).scale(1, 1.05, 0.85);
+const CHEEK_MAT = new THREE.MeshLambertMaterial({ color: '#d08c8c', emissive: '#3a1414', emissiveIntensity: 0.6 });
+const CHEEK_X = 0.075, CHEEK_Y = -0.34, CHEEK_Z = 0.2;
 // Fur for arms and fists: dark, low-poly, tinted with the player's colour like the gorilla body
 function furMat(color) {
   return new THREE.MeshLambertMaterial({ color: '#1c1b1d', flatShading: true, emissive: color, emissiveIntensity: 0.3 });
@@ -435,7 +453,11 @@ function makeAvatar(color, name) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: '#b00010' }));
   ring.rotation.x = Math.PI/2; ring.position.y = -0.18; ring.visible = false; g.add(ring);
   const label = labelSprite(name); label.position.y = 0.45; g.add(label);
-  g.userData = { ring, label };
+  // two rippable butt cheeks behind and below the bust
+  const cheeks = [-1, 1].map(s => {
+    const m = new THREE.Mesh(CHEEK_GEO, CHEEK_MAT); m.position.set(s*CHEEK_X, CHEEK_Y, CHEEK_Z); g.add(m); return m;
+  });
+  g.userData = { ring, label, cheeks, cheekGone: [0, 0] };
   buildBody(g, color);
   return g;
 }
@@ -682,6 +704,7 @@ function removePeer(id) {
   const p = peers.get(id); if (!p) return;
   scene.remove(p.avatar); p.hands.forEach(m => scene.remove(m));
   p.arms.forEach(a => scene.remove(a.upper, a.fore));
+  detachVoice(p);
   peers.delete(id);
   if (itId === id) { itId = null; itTime = 0; }
   refreshBoard();
@@ -726,8 +749,15 @@ async function connect(roomName) {
     [sendProf, getProf] = action('prof');
     [sendTag, getTag] = action('tag');
     [sendState, getState] = action('state');
+    let getCheek; [sendCheek, getCheek] = action('cheek');
+    getCheek((d, id) => onCheekMsg(d, id));
+    addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
+    removeStreamAll = s => room.removeStream(s);
+    roomEvent('onPeerStream', (stream, id) => attachVoice(id, stream));
+    if (micStream) quiet(() => addStreamTo(micStream));
     roomEvent('onPeerJoin', id => {
       addPeer(id);
+      if (micStream) quiet(() => addStreamTo(micStream, id));
       sendProf({ n: myName, c: myColor }, id);
       if (itId) sendState({ it: itId, t: itTime }, id);
       refreshBoard();
@@ -822,6 +852,245 @@ function showBanner() {
   scream();
 }
 
+// ---------- pop-up messages in front of the player ----------
+let msg = null, msgUntil = 0;
+function flash(text, bg) {
+  if (msg) camera.remove(msg);
+  msg = msgSprite(text, bg); msg.position.set(0, 0.06, -0.7); camera.add(msg);
+  msgUntil = performance.now() + 2500;
+}
+
+// ---------- butt cheeks: grab one with the grip button, yank to rip it off, let go to throw it ----------
+const CHEEK_REGROW = 20000, GRAB_R = 0.16, RIP_DIST = 0.22, LOOSE_LIFE = 25000, LOOSE_MAX = 24;
+const loose = new Map(); // key -> {mesh, pos, vel, holder (player id or null), hand, born}
+let looseN = 0, sendCheek = null;
+for (const h of hands) { h.grip = false; h.grab = null; h.prev = new V3(); h.v = new V3(); }
+const kA = new V3(), kB = new V3();
+function gripOf(h) { return !!h.gp?.buttons?.[1]?.pressed; }
+function cheekSound(rip) {
+  if (!ac) return; const t = ac.currentTime;
+  if (rip) { tone('sawtooth', 220, 1400, t, 0.16, 0.12, 3000); tone('sine', 700, 90, t + 0.12, 0.22, 0.4); }
+  else tone('sine', 420, 140, t, 0.14, 0.18);
+}
+function addLoose(key, holder, hand) {
+  if (loose.has(key)) return loose.get(key);
+  if (loose.size >= LOOSE_MAX) { const [k0, o0] = loose.entries().next().value; scene.remove(o0.mesh); loose.delete(k0); }
+  const mesh = new THREE.Mesh(CHEEK_GEO, CHEEK_MAT); scene.add(mesh);
+  const o = { mesh, pos: new V3(0, -50, 0), vel: new V3(), holder, hand, born: performance.now() };
+  loose.set(key, o); return o;
+}
+function holderHand(o) {
+  if (o.holder === selfId) return hands[o.hand]?.last;
+  return peers.get(o.holder)?.hands[o.hand]?.position;
+}
+function hideCheek(p, side) {
+  const u = p.avatar.userData;
+  u.cheekGone[side] = performance.now(); u.cheeks[side].visible = false;
+  u.cheeks[side].position.set((side ? 1 : -1)*CHEEK_X, CHEEK_Y, CHEEK_Z); u.cheeks[side].scale.setScalar(1);
+}
+function onCheekMsg(d, from) {
+  if (!d || typeof d.k !== 'string') return;
+  const hand = d.h === 1 ? 1 : 0;
+  if (d.a === 'rip') {
+    if (d.id === selfId) {
+      const who = peers.get(from)?.name || 'Someone';
+      flash(who + ' ripped your butt cheek off!'); cheekSound(true);
+      for (const h of hands) pulse(h, 1, 200);
+    } else {
+      const p = peers.get(d.id);
+      if (p && (d.s === 0 || d.s === 1)) hideCheek(p, d.s);
+    }
+    addLoose(d.k, from, hand);
+  } else if (d.a === 'hold') {
+    const o = loose.get(d.k); if (o) { o.holder = from; o.hand = hand; }
+  } else if (d.a === 'toss') {
+    const o = loose.get(d.k);
+    if (o && Array.isArray(d.p) && Array.isArray(d.v)) {
+      o.holder = null; o.pos.set(+d.p[0] || 0, +d.p[1] || 0, +d.p[2] || 0);
+      o.vel.set(+d.v[0] || 0, +d.v[1] || 0, +d.v[2] || 0).clampLength(0, 14);
+    }
+  }
+}
+function cheekTick(dt) {
+  const now = performance.now();
+  // regrow cheeks
+  for (const p of peers.values()) {
+    const u = p.avatar.userData;
+    for (const s of [0, 1]) if (u.cheekGone[s] && now - u.cheekGone[s] > CHEEK_REGROW) { u.cheekGone[s] = 0; u.cheeks[s].visible = true; }
+  }
+  // my hands
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i];
+    if (dt > 0) { kA.copy(h.last).sub(h.prev).divideScalar(dt); h.v.lerp(kA, 0.5); }
+    h.prev.copy(h.last);
+    const grip = mode === 'vr' && gripOf(h);
+    if (grip && !h.grip) {                                   // just squeezed: grab the closest thing in reach
+      let best = null, bestD = GRAB_R + 0.02;
+      for (const [k, o] of loose) {
+        if (o.holder) continue;
+        const dd = o.pos.distanceTo(h.last); if (dd < bestD) { bestD = dd; best = { k }; }
+      }
+      if (!best) {
+        bestD = GRAB_R;
+        for (const p of peers.values()) {
+          if (!p.has) continue;
+          const u = p.avatar.userData;
+          for (const s of [0, 1]) {
+            if (u.cheekGone[s]) continue;
+            const dd = u.cheeks[s].getWorldPosition(kB).distanceTo(h.last);
+            if (dd < bestD) { bestD = dd; best = { p, s }; }
+          }
+        }
+      }
+      if (best?.k) {
+        const o = loose.get(best.k); o.holder = selfId; o.hand = i; h.grab = { k: best.k };
+        sendCheek?.({ a: 'hold', k: best.k, h: i }); pulse(h, 0.6, 60);
+      } else if (best) { h.grab = best; pulse(h, 0.5, 60); }
+    }
+    if (grip && h.grab?.p) {                                 // holding a cheek that's still attached: stretch it, rip when pulled far enough
+      const { p, s } = h.grab, u = p.avatar.userData, m = u.cheeks[s];
+      if (!peers.has(p.id) || u.cheekGone[s]) { h.grab = null; }
+      else {
+        kA.set((s ? 1 : -1)*CHEEK_X, CHEEK_Y, CHEEK_Z);       // rest position, avatar space
+        p.avatar.localToWorld(kB.copy(kA));
+        const pull = kB.distanceTo(h.last);
+        if (pull > RIP_DIST) {
+          hideCheek(p, s);
+          const k = selfId + ':' + (++looseN);
+          const o = addLoose(k, selfId, i); o.pos.copy(h.last);
+          h.grab = { k };
+          sendCheek?.({ a: 'rip', id: p.id, s, k, h: i });
+          cheekSound(true); pulse(h, 1, 150);
+        } else {
+          p.avatar.worldToLocal(kB.copy(h.last));
+          m.position.lerpVectors(kA, kB, 0.55);
+          m.scale.set(1, 1, 1 + pull*3);
+          pulse(h, 0.15 + pull*2, 20);
+        }
+      }
+    }
+    if (!grip && h.grip && h.grab) {                         // let go
+      if (h.grab.p) {
+        const { p, s } = h.grab;
+        p.avatar.userData.cheeks[s].position.set((s ? 1 : -1)*CHEEK_X, CHEEK_Y, CHEEK_Z);
+        p.avatar.userData.cheeks[s].scale.setScalar(1);
+      } else {
+        const o = loose.get(h.grab.k);
+        if (o && o.holder === selfId) {
+          o.holder = null; o.pos.copy(h.last); o.vel.copy(h.v).multiplyScalar(1.3).clampLength(0, 14);
+          sendCheek?.({ a: 'toss', k: h.grab.k, p: [r3(o.pos.x), r3(o.pos.y), r3(o.pos.z)], v: [r3(o.vel.x), r3(o.vel.y), r3(o.vel.z)] });
+        }
+      }
+      h.grab = null;
+    }
+    h.grip = grip;
+  }
+  // loose cheeks: follow whoever holds them, otherwise fall, bounce and roll
+  for (const [k, o] of loose) {
+    const age = now - o.born;
+    if (age > LOOSE_LIFE) { scene.remove(o.mesh); loose.delete(k); continue; }
+    if (o.holder && !(o.holder === selfId || peers.has(o.holder))) o.holder = null;
+    const at = o.holder ? holderHand(o) : null;
+    if (at) { o.pos.copy(at); o.vel.set(0, 0, 0); }
+    else {
+      o.vel.y -= GRAVITY*dt;
+      o.pos.addScaledVector(o.vel, dt);
+      const n = resolve(o.pos, 0.08);
+      if (n) {
+        const into = o.vel.dot(n);
+        if (into < 0) {
+          o.vel.addScaledVector(n, -1.55*into).multiplyScalar(0.85);
+          if (into < -2 && ac) { const d = o.pos.distanceTo(eyeH); if (d < 12) tone('sine', 260, 110, ac.currentTime, 0.1, 0.25/(1 + d)); }
+        }
+      }
+      o.mesh.rotation.x += o.vel.z*dt*4; o.mesh.rotation.z -= o.vel.x*dt*4;
+    }
+    o.mesh.position.copy(o.pos);
+    o.mesh.scale.setScalar(Math.min(1, (LOOSE_LIFE - age)/1000));
+  }
+}
+
+// ---------- voice chat: your mic is sent to everyone in the room, and you hear each player from where they are ----------
+let micStream = null, micMuted = false, addStreamTo = null, removeStreamAll = null;
+let micWanted = false; try { micWanted = localStorage.getItem('cc_mic') === '1'; } catch(e) {}
+const quiet = r => { try { const x = r(); if (Array.isArray(x)) x.forEach(y => y?.catch?.(() => {})); else x?.catch?.(() => {}); } catch(e) {} };
+function micLabel() { $('mic').textContent = micStream ? (micMuted ? 'Voice chat: on, mic muted' : 'Voice chat: on') : 'Voice chat: off'; }
+async function enableMic() {
+  if (micStream) return true;
+  if (!navigator.mediaDevices?.getUserMedia) { setStatus('This browser can\'t use a microphone here.'); return false; }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) { setStatus('Microphone not allowed, so voice chat is off. (' + (e.message || e.name) + ')'); micLabel(); return false; }
+  micStream.getAudioTracks().forEach(t => t.enabled = !micMuted);
+  if (addStreamTo) quiet(() => addStreamTo(micStream));
+  micLabel(); return true;
+}
+function disableMic() {
+  if (!micStream) return;
+  if (removeStreamAll) quiet(() => removeStreamAll(micStream));
+  micStream.getTracks().forEach(t => t.stop()); micStream = null; micLabel();
+}
+function toggleMute() {
+  if (!micStream) { flash('Voice chat is off (turn it on in the menu)', 'rgba(40,40,40,.85)'); return; }
+  micMuted = !micMuted; micStream.getAudioTracks().forEach(t => t.enabled = !micMuted);
+  flash(micMuted ? 'Mic muted' : 'Mic on', micMuted ? 'rgba(120,20,20,.85)' : 'rgba(20,90,40,.85)'); micLabel();
+}
+$('mic').onclick = async () => {
+  if (micStream) { disableMic(); micWanted = false; }
+  else { micWanted = await enableMic(); }
+  try { localStorage.setItem('cc_mic', micWanted ? '1' : '0'); } catch(e) {}
+};
+micLabel();
+function attachVoice(id, stream) {
+  const p = addPeer(id);
+  detachVoice(p);
+  startAudio(); if (!ac) return;
+  // Chrome only plays a WebRTC stream through Web Audio while a (muted) media element is also playing it
+  const el = new Audio(); el.srcObject = stream; el.muted = true; el.play().catch(() => {});
+  const src = ac.createMediaStreamSource(stream);
+  const pan = ac.createPanner();
+  pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 1.2; pan.maxDistance = 40; pan.rolloffFactor = 1.1;
+  const g = ac.createGain(); g.gain.value = 1.8;
+  const an = ac.createAnalyser(); an.fftSize = 256;
+  src.connect(an); src.connect(pan).connect(g).connect(ac.destination);
+  p.voice = { el, src, pan, g, an, buf: new Uint8Array(256), level: 0 };
+}
+function detachVoice(p) {
+  if (!p.voice) return;
+  try { p.voice.src.disconnect(); p.voice.pan.disconnect(); p.voice.g.disconnect(); } catch(e) {}
+  p.voice.el.srcObject = null; p.voice = null;
+}
+function setAudioPos(node, x, y, z) {
+  if (node.positionX) { node.positionX.value = x; node.positionY.value = y; node.positionZ.value = z; }
+  else node.setPosition(x, y, z);
+}
+const lisF = new V3(), lisU = new V3(), lisQ = new THREE.Quaternion();
+let muteBtnPrev = false;
+function voiceTick() {
+  // left thumbstick click mutes / unmutes
+  const mb = mode === 'vr' && !!hands[0].gp?.buttons?.[3]?.pressed;
+  if (mb && !muteBtnPrev) toggleMute();
+  muteBtnPrev = mb;
+  if (!ac) return;
+  const L = ac.listener;
+  camera.getWorldPosition(kA); camera.getWorldQuaternion(lisQ);
+  lisF.set(0, 0, -1).applyQuaternion(lisQ); lisU.set(0, 1, 0).applyQuaternion(lisQ);
+  if (L.positionX) {
+    L.positionX.value = kA.x; L.positionY.value = kA.y; L.positionZ.value = kA.z;
+    L.forwardX.value = lisF.x; L.forwardY.value = lisF.y; L.forwardZ.value = lisF.z;
+    L.upX.value = lisU.x; L.upY.value = lisU.y; L.upZ.value = lisU.z;
+  } else { L.setPosition(kA.x, kA.y, kA.z); L.setOrientation(lisF.x, lisF.y, lisF.z, lisU.x, lisU.y, lisU.z); }
+  for (const p of peers.values()) {
+    const v = p.voice; if (!v) continue;
+    setAudioPos(v.pan, p.avatar.position.x, p.avatar.position.y, p.avatar.position.z);
+    // light up the name tag while someone is talking
+    v.an.getByteTimeDomainData(v.buf);
+    let sum = 0; for (let i = 0; i < v.buf.length; i++) { const s = (v.buf[i] - 128)/128; sum += s*s; }
+    v.level = Math.max(Math.sqrt(sum/v.buf.length), v.level*0.9);
+    p.avatar.userData.label.material.color.set(v.level > 0.03 ? '#8cff9a' : '#ffffff');
+  }
+}
+
 // ---------- start ----------
 function begin(m) {
   myName = $('nm').value.trim().slice(0, 12) || myName;
@@ -838,6 +1107,7 @@ function begin(m) {
 }
 $('vr').onclick = async () => {
   startAudio();
+  if (micWanted && !micStream) enableMic();   // permission was given before, so this won't prompt
   try {
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
     begin('vr');
@@ -876,6 +1146,9 @@ renderer.setAnimationLoop(() => {
     poseArms(myArms, tA, Math.atan2(-tB.x, -tB.z), [hands[0].last, hands[1].last]);
   }
   netTick(dt);
+  cheekTick(dt);
+  voiceTick();
+  if (msgUntil && performance.now() > msgUntil) { msgUntil = 0; camera.remove(msg); msg = null; }
   eyesTick(dt, clock.elapsedTime);
   audioTick(dt);
   pickTimer += dt; if (pickTimer > 1) { pickTimer = 0; maybePickIt(); }
