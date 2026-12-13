@@ -377,7 +377,8 @@ let gorillaTpl = null;
 // Drop the model's legs (all four: the arms are drawn separately and follow the hands), keeping head, shoulders and chest
 function cutLegs(geo) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, keep = [];
-  const leg = (x, y, z) => y < -28 || (z < -36 && y < 2) || (z > 10 && y < 0);
+  // legs, plus the back half of the torso (z < 5), leaving a bust: head, shoulders, chest
+  const leg = (x, y, z) => y < -28 || z < 5 || (z > 10 && y < 0);
   for (let t = 0; t < p.count; t += 3) {
     if (!(leg(p.getX(t), p.getY(t), p.getZ(t)) && leg(p.getX(t+1), p.getY(t+1), p.getZ(t+1)) && leg(p.getX(t+2), p.getY(t+2), p.getZ(t+2)))) keep.push(t, t+1, t+2);
   }
