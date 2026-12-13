@@ -5,34 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hollow Canopy VR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Creepster&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Creepster&family=Press+Start+2P&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--deep:#0c0b0d;--leaf:#3a1214;--sun:#c1121f;--cream:#e8e0d0}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#05060a;font:16px/1.5 Nunito,system-ui,sans-serif;color:var(--cream)}
 canvas{display:block}
-#splash{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:radial-gradient(ellipse at center,#ffffff 0%,#f2faf2 45%,#cfe8cf 100%);color:#1f5a2a;cursor:pointer;text-align:center;transition:opacity .5s}
-#splash::before{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(46,125,50,.06) 0 22px,transparent 22px 44px)}
-#splash>*{position:relative}
+#splash{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px;cursor:pointer;text-align:center;transition:opacity .5s;color:#0f3d12;
+  font-family:Verdana,Tahoma,Geneva,sans-serif;
+  background-color:#f4fff0;
+  background-image:linear-gradient(45deg,#dcf5d2 25%,transparent 25%,transparent 75%,#dcf5d2 75%),linear-gradient(45deg,#dcf5d2 25%,transparent 25%,transparent 75%,#dcf5d2 75%);
+  background-size:32px 32px;background-position:0 0,16px 16px}
+#splash::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,40,0,.06) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(10,60,10,.28) 100%)}
 #splash.gone{opacity:0;pointer-events:none}
-#face{width:min(300px,55vw,40vh);height:auto;filter:drop-shadow(0 0 26px rgba(46,125,50,.45));animation:breathe 4s ease-in-out infinite}
-@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
-#face .eye{animation:glow 2.4s ease-in-out infinite}
-@keyframes glow{0%,100%{opacity:.75}50%{opacity:1}}
-h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun);letter-spacing:.03em;text-shadow:0 0 18px rgba(193,18,31,.45)}
-#status{font:800 20px Nunito,sans-serif;min-height:1.5em;color:#1f5a2a}
-#status.ready{animation:pulse 1.6s ease-in-out infinite}
-@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
-#bar{width:min(320px,70vw);height:8px;border-radius:4px;background:#ffffff;border:1.5px solid #2e7d32;overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#43a047,#2e7d32);transition:width .3s}
-.credit{position:fixed;bottom:10px;left:0;right:0;margin:0;font-size:12px;opacity:.7;color:#2e7d32;z-index:6}
-.credit a{color:#1f5a2a}</style>
+.win{position:relative;z-index:1;width:min(420px,92vw);background:#ffffff;border:3px solid #0f3d12;box-shadow:8px 8px 0 #0f3d12}
+.win .tb{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 10px;background:linear-gradient(180deg,#9cff57 0%,#43c22b 55%,#2e9a1c 100%);border-bottom:3px solid #0f3d12;
+  font:10px/1 'Press Start 2P',monospace;color:#fff;text-shadow:2px 2px 0 #0f3d12;text-align:left}
+.win .tb span{flex:1}
+.win .tb b{display:inline-grid;place-items:center;width:18px;height:18px;background:#fff;color:#0f3d12;border:2px solid #0f3d12;font:8px/1 'Press Start 2P',monospace;text-shadow:none;box-shadow:inset -2px -2px 0 #b9e8ad}
+.win .body{padding:16px 18px 14px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.logo{margin:0;font:22px/1.25 'Press Start 2P',monospace;color:#7dea3c;letter-spacing:1px;text-shadow:3px 3px 0 #0f3d12,-1px -1px 0 #0f3d12,1px -1px 0 #0f3d12,-1px 1px 0 #0f3d12}
+.tag{font:bold 11px Verdana,sans-serif;color:#2e7d32;letter-spacing:.06em}
+#face{width:min(210px,50vw,30vh);height:auto;image-rendering:pixelated;border:3px solid #0f3d12;background:#e9fbe2;padding:6px;box-shadow:4px 4px 0 #7dea3c}
+#bar{width:100%;height:22px;padding:3px;background:#fff;border:3px solid #0f3d12;box-shadow:inset 2px 2px 0 #c8eebd}
+#bar i{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,#3fbf24 0 12px,#9cff57 12px 14px,transparent 14px 17px);transition:width .3s}
+#status{font:10px/1.6 'Press Start 2P',monospace;min-height:1.6em;color:#0f3d12}
+#status.ready{animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.foot{display:flex;justify-content:space-between;width:100%;font:9px Verdana,sans-serif;color:#4b8a43;border-top:2px dotted #9ad48c;padding-top:7px}
+h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
+.credit{position:fixed;bottom:8px;left:0;right:0;margin:0;font:10px Verdana,sans-serif;color:#2e7d32;z-index:6;opacity:.85}
+.credit a{color:#0f3d12}</style>
 </head>
 <body>
 <div id="splash" role="button" tabindex="0" aria-label="Enter the game">
-  <img id="face" src="face.png" alt="" width="300" height="400">
-  <div id="bar"><i></i></div>
-  <div id="status">Loading…</div>
+  <div class="win">
+    <div class="tb"><span>HOLLOW_CANOPY.EXE</span><b>_</b><b>X</b></div>
+    <div class="body">
+      <h2 class="logo">HOLLOW<br>CANOPY</h2>
+      <div class="tag">~*~ a vr mall horror game ~*~</div>
+      <img id="face" src="face.png" alt="" width="300" height="400">
+      <div id="bar"><i></i></div>
+      <div id="status">Loading…</div>
+      <div class="foot"><span>v1.0 beta</span><span>best viewed in VR</span></div>
+    </div>
+  </div>
 </div>
 <p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
