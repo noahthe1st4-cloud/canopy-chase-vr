@@ -28,6 +28,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #status{margin-top:14px;font-size:14px;opacity:.9;min-height:1.5em}
 details{margin-top:14px;font-size:14px;opacity:.9}
 summary{cursor:pointer;font-weight:800}
+.credit{margin:16px 0 0;font-size:13px;opacity:.6}
+.credit a{color:var(--cream)}
 </style>
 </head>
 <body>
@@ -48,11 +50,13 @@ summary{cursor:pointer;font-weight:800}
     <p>VR headset only. Open this page in your headset's browser (Quest Browser works) and press Enter VR. Sound on, for the full effect.</p>
     <p>You have no legs. Push your hands against the ground, walls and branches to move. Push down hard and let go to jump. Right thumbstick snap-turns. You carry a light on your head. When the Hunter gets close, you'll hear your heartbeat. If you're the Hunter, your hands glow red: touch someone to pass the curse on.</p>
   </details>
+  <p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
 </div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 {
 const V3 = THREE.Vector3;
 const $ = s => document.getElementById(s);
@@ -309,25 +313,56 @@ function labelSprite(text, color = '#e8e0d0', bg = 'rgba(12,11,13,.8)') {
 function makeHand(color) {
   return new THREE.Mesh(new THREE.SphereGeometry(HAND_R, 16, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
 }
+// Player body: the "Gorilla" model by Poly by Google (CC-BY), loaded from gorilla.glb.
+// Until it loads (or if it fails), players use a simple built-in sphere body.
+const GK = 0.0055;                      // model units -> metres (about 0.85 m tall)
+let gorillaTpl = null;
+new GLTFLoader().load('gorilla.glb', gl => {
+  gorillaTpl = gl.scene;
+  for (const p of peers.values()) buildBody(p.avatar, p.color);
+}, undefined, e => console.warn('Gorilla model failed to load, using simple avatars', e));
+
+function buildBody(g, color) {
+  const u = g.userData;
+  if (u.body) g.remove(u.body);
+  const body = new THREE.Group(); u.body = body; g.add(body);
+  u.hunterEyes = []; u.eyeMat = null; u.pupilMat = null;
+  if (gorillaTpl) {
+    const m = gorillaTpl.clone(true), mats = [];
+    m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } });
+    // the model faces +Z with its origin mid-body: turn it to face -Z and put its head at the avatar origin
+    m.scale.setScalar(GK); m.rotation.y = Math.PI; m.position.set(0, -38*GK, 44*GK);
+    body.add(m);
+    u.tint = c => mats.forEach(mt => { if (mt.emissive) { mt.emissive.set(c); mt.emissiveIntensity = 0.3; } });
+    for (const s of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff1a10' }));
+      e.position.set(s*0.045, 0.035, -0.12); e.visible = false; body.add(e); u.hunterEyes.push(e);
+    }
+  } else {
+    const fur = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
+    const skin = new THREE.MeshStandardMaterial({ color: '#b8b0a0', roughness: 0.8 });
+    u.eyeMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    u.pupilMat = new THREE.MeshBasicMaterial({ color: '#111111' });
+    const sph = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); body.add(m); return m; };
+    sph(0.25, fur, 0, 0, 0, 1, 0.95, 1);
+    sph(0.17, skin, 0, -0.04, -0.15, 1, 0.8, 0.6);
+    for (const s of [-1, 1]) {
+      sph(0.07, fur, s*0.24, 0.1, 0.02);
+      sph(0.045, u.eyeMat, s*0.085, 0.07, -0.21);
+      sph(0.024, u.pupilMat, s*0.085, 0.07, -0.25);
+    }
+    sph(0.2, fur, 0, -0.38, 0.05, 1, 1.1, 0.9);
+    u.tint = c => fur.color.set(c);
+  }
+  u.tint(color);
+}
 function makeAvatar(color, name) {
   const g = new THREE.Group();
-  const fur = new THREE.MeshStandardMaterial({ color, roughness: 0.85 });
-  const skin = new THREE.MeshStandardMaterial({ color: '#b8b0a0', roughness: 0.8 });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#111111' });
-  const sph = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); g.add(m); return m; };
-  sph(0.25, fur, 0, 0, 0, 1, 0.95, 1);
-  sph(0.17, skin, 0, -0.04, -0.15, 1, 0.8, 0.6);
-  for (const s of [-1, 1]) {
-    sph(0.07, fur, s*0.24, 0.1, 0.02);
-    sph(0.045, eyeMat, s*0.085, 0.07, -0.21);
-    sph(0.024, pupilMat, s*0.085, 0.07, -0.25);
-  }
-  sph(0.2, fur, 0, -0.38, 0.05, 1, 1.1, 0.9);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: '#b00010' }));
-  ring.rotation.x = Math.PI/2; ring.position.y = -0.1; ring.visible = false; g.add(ring);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: '#b00010' }));
+  ring.rotation.x = Math.PI/2; ring.position.y = -0.18; ring.visible = false; g.add(ring);
   const label = labelSprite(name); label.position.y = 0.45; g.add(label);
-  g.userData = { fur, ring, label, eyeMat, pupilMat };
+  g.userData = { ring, label };
+  buildBody(g, color);
   return g;
 }
 
@@ -466,7 +501,7 @@ function setProfile(p, name, color) {
   name = String(name || 'Player').slice(0, 12); color = /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888';
   if (p.name === name && p.color === color) return;
   p.name = name; p.color = color;
-  p.avatar.userData.fur.color.set(color);
+  p.avatar.userData.tint(color);
   p.hands.forEach(m => m.material.color.set(color));
   p.avatar.remove(p.avatar.userData.label);
   p.avatar.userData.label = labelSprite(name); p.avatar.userData.label.position.y = 0.45;
@@ -565,8 +600,8 @@ function netTick(dt) {
     const hunter = p.id === itId, u = p.avatar.userData;
     u.ring.visible = hunter;
     u.ring.rotation.z += dt*2;
-    u.eyeMat.color.set(hunter ? '#ff1a10' : '#ffffff');
-    u.pupilMat.color.set(hunter ? '#ff6a40' : '#111111');
+    if (u.eyeMat) { u.eyeMat.color.set(hunter ? '#ff1a10' : '#ffffff'); u.pupilMat.color.set(hunter ? '#ff6a40' : '#111111'); }
+    for (const e of u.hunterEyes) e.visible = hunter;
   }
   // VR tagging: if I'm it, touching anyone with a hand tags them
   if (mode === 'vr' && itId === selfId && performance.now() - lastTagAt > TAG_COOLDOWN) {
