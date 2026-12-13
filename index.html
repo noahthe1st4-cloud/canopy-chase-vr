@@ -1813,6 +1813,15 @@ function nearestNode(p) {
   });
   return best >= 0 ? best : fb;
 }
+// somewhere new to roam to: a waypoint well away from where it is, that it can actually get to
+function roamGoal() {
+  for (let k = 0; k < 14; k++) {
+    const n = NODES[Math.floor(Math.random()*NODES.length)].p;
+    if (Math.hypot(n.x - LK.pos.x, n.z - LK.pos.z) < 9 && k < 10) continue;
+    if (walkClear(LK.pos, n) || planPath(LK.pos, n).length) return n.clone();
+  }
+  return NODES[Math.floor(Math.random()*NODES.length)].p.clone();
+}
 function planPath(from, to) {
   if (walkClear(from, to)) return [];
   const a = nearestNode(from), b = nearestNode(to);
@@ -1907,18 +1916,24 @@ function lurkBrain(dt) {
     if (!goal || Math.hypot(goal.x - LK.pos.x, goal.z - LK.pos.z) < 1 || LK.stuckT > 2) { LK.st = 'idle'; LK.idleT = 2 + Math.random()*3; LK.stuckT = 0; }
   } else if (LK.st === 'idle') {
     LK.idleT -= dt;
+    if (LK.lookAt !== undefined) LK.yaw += clamp(Math.atan2(Math.sin(LK.lookAt - LK.yaw), Math.cos(LK.lookAt - LK.yaw)), -dt*1.5, dt*1.5);   // stops and looks around
     if (LK.idleT <= 0) { LK.st = 'wander'; LK.goal = null; }
   } else {
     if (!LK.goal || Math.hypot(LK.goal.x - LK.pos.x, LK.goal.z - LK.pos.z) < 1 || LK.stuckT > 2.5) {
-      if (LK.goal && LK.stuckT <= 2.5) { LK.st = 'idle'; LK.idleT = 2 + Math.random()*4; LK.goal = null; }
-      else { LK.goal = NODES[Math.floor(Math.random()*NODES.length)].p.clone(); LK.pathT = 0; }
+      if (LK.goal && LK.stuckT <= 2.5) { LK.st = 'idle'; LK.idleT = 1 + Math.random()*2.5; LK.goal = null; LK.lookAt = LK.yaw + (Math.random() - 0.5)*3; }
+      else { LK.goal = roamGoal(); LK.pathT = 0; }
       LK.stuckT = 0;
     }
     goal = LK.goal; speed = WALK;
   }
   LK.speed = 0;
   if (!goal) return;
-  if (now > LK.pathT) { LK.pathT = now + 600; LK.path = planPath(LK.pos, goal); }
+  // Chasing, it re-plans often (its target moves). Otherwise it plans once and follows that, instead of re-planning from
+  // the nearest waypoint every half second, which kept turning it back to a waypoint it had just walked past.
+  if (now > LK.pathT) {
+    LK.pathT = now + (LK.st === 'chase' ? 600 : 5000); LK.path = planPath(LK.pos, goal);
+    while (LK.path.length > 1 && walkClear(LK.pos, LK.path[1])) LK.path.shift();   // skip waypoints it can already cut past
+  }
   while (LK.path.length && Math.hypot(LK.path[0].x - LK.pos.x, LK.path[0].z - LK.pos.z) < 0.7) LK.path.shift();
   const next = LK.path.length ? LK.path[0] : goal;
   tA.set(next.x - LK.pos.x, 0, next.z - LK.pos.z);
@@ -3840,8 +3855,8 @@ const pcClick = () => { if (ac) tone('square', 1400, 900, ac.currentTime, 0.04, 
 // colour codes: R, G and B each 0-9, like a mixing desk
 var colSel = 0, buyArmed = 0;
 function colRGB() { return [0, 1, 2].map(i => Math.round(parseInt(String(myColor).slice(1 + i*2, 3 + i*2), 16)/255*9) || 0); }
-// buying a mutation level outright: the rest of the current level, at a bit over a third of a coin a mutagen
-function buyCost() { const lv = levelOf(totalXP); return Math.ceil((lv.need - lv.into)*0.35); }
+// buying a mutation level outright: the rest of the current level. Each level needs more mutagen AND each mutagen costs more
+function buyCost() { const lv = levelOf(totalXP); return Math.ceil((lv.need - lv.into)*(0.3 + 0.025*lv.L)); }   // the coins per mutagen climbs every level too
 function setMyColor(c) {
   myColor = c; store('cc_color', c);
   myArms.forEach(a => a.mat.emissive.set(c));
@@ -4252,8 +4267,12 @@ const LOOT_TYPES = {
   robot: { n: 'TOY ROBOT', v: 25 }, teddy: { n: 'TEDDY BEAR', v: 20 },
   boombox: { n: 'BOOMBOX', v: 45 }, guitar: { n: 'GUITAR', v: 60 },
   jeans: { n: 'STACK OF JEANS', v: 20 }, sneakers: { n: 'SNEAKERS', v: 35 },
-  console: { n: 'GAME CONSOLE', v: 55 }, cart: { n: 'RARE CARTRIDGE', v: 30 }
+  console: { n: 'GAME CONSOLE', v: 55 }, cart: { n: 'RARE CARTRIDGE', v: 30 },
+  rocket: { n: 'TOY ROCKET', v: 30 }, phones: { n: 'HEADPHONES', v: 35 }, jacket: { n: 'LEATHER JACKET', v: 50 }, vr: { n: 'VR HEADSET', v: 65 },
+  book: { n: 'RARE BOOK', v: 40 }, globe: { n: 'ANTIQUE GLOBE', v: 30 }, typewriter: { n: 'TYPEWRITER', v: 50 },
+  fishbowl: { n: 'FISH BOWL', v: 30 }, cage: { n: 'BIRD CAGE', v: 40 }, collar: { n: 'GOLDEN COLLAR', v: 45 }
 };
+let GLOBE_TEX = null;
 function makeLoot(type) {
   const g = new THREE.Group();
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
@@ -4289,6 +4308,49 @@ function makeLoot(type) {
     const white = shiny('#ececf0', '#ffffff', 80);
     add(new THREE.BoxGeometry(0.3, 0.06, 0.22), white, 0, 0.03, 0); add(new THREE.BoxGeometry(0.31, 0.01, 0.01), new THREE.MeshBasicMaterial({ color: '#3aa8ff' }), 0, 0.04, -0.112);
     const pad = add(new THREE.BoxGeometry(0.13, 0.03, 0.07), lam('#222228'), 0, 0.075, 0.02); pad.rotation.y = 0.3;
+  } else if (type === 'rocket') {
+    add(new THREE.CylinderGeometry(0.035, 0.035, 0.2, 14), shiny('#f0f0f4', '#ffffff', 80), 0, 0.12, 0); add(new THREE.ConeGeometry(0.035, 0.08, 14), lam('#d82a2a'), 0, 0.26, 0);
+    add(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: '#4ac8ff' }), 0, 0.17, -0.032);
+    for (let k = 0; k < 3; k++) { const a = k/3*Math.PI*2; add(new THREE.BoxGeometry(0.006, 0.06, 0.04), lam('#d82a2a'), Math.sin(a)*0.04, 0.04, Math.cos(a)*0.04, 0, a, 0); }
+  } else if (type === 'phones') {
+    const blk = shiny('#1a1a20', '#9090b0', 60);
+    add(new THREE.TorusGeometry(0.08, 0.01, 8, 20, Math.PI), blk, 0, 0.05, 0);
+    for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 18), blk, s*0.08, 0.04, 0, 0, 0, Math.PI/2); add(new THREE.CylinderGeometry(0.03, 0.03, 0.032, 18), lam('#d82a6a'), s*0.08, 0.04, 0, 0, 0, Math.PI/2); }
+  } else if (type === 'jacket') {
+    const lea = shiny('#1a1614', '#7a6a60', 50);
+    add(new THREE.BoxGeometry(0.3, 0.05, 0.34), lea, 0, 0.025, 0);
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.08, 0.045, 0.28), lea, s*0.12, 0.06, 0.02, 0, s*0.25, 0);
+    add(new THREE.BoxGeometry(0.008, 0.052, 0.3), shiny('#c8c8d0', '#ffffff', 100), 0, 0.03, 0); add(new THREE.BoxGeometry(0.2, 0.03, 0.06), lea, 0, 0.06, -0.15);
+  } else if (type === 'vr') {
+    add(new THREE.BoxGeometry(0.2, 0.1, 0.09), shiny('#24242a', '#8080a0', 60), 0, 0.05, 0); add(new THREE.BoxGeometry(0.18, 0.06, 0.005), new THREE.MeshBasicMaterial({ color: '#3a6aff' }), 0, 0.055, -0.047);
+    add(new THREE.TorusGeometry(0.1, 0.012, 6, 24), lam('#3a3a44'), 0, 0.05, 0.08, Math.PI/2).scale.set(1, 0.9, 1);
+  } else if (type === 'book') {
+    add(new THREE.BoxGeometry(0.2, 0.06, 0.27), lam('#6a1a1a'), 0, 0.03, 0); add(new THREE.BoxGeometry(0.19, 0.05, 0.262), lam('#efe6cc'), 0.007, 0.03, 0);
+    add(new THREE.BoxGeometry(0.1, 0.002, 0.04), new THREE.MeshBasicMaterial({ color: '#ffd24a' }), 0, 0.061, -0.05); add(new THREE.TorusGeometry(0.04, 0.004, 6, 16), new THREE.MeshBasicMaterial({ color: '#ffd24a' }), 0, 0.062, 0.05, Math.PI/2);
+  } else if (type === 'globe') {
+    if (!GLOBE_TEX) GLOBE_TEX = canvasTex(128, 64, (x, w, h) => { x.fillStyle = '#2a6ac8'; x.fillRect(0, 0, w, h); x.fillStyle = '#5aa83a'; for (let k = 0; k < 14; k++) { x.beginPath(); x.ellipse(Math.random()*w, 10 + Math.random()*(h - 20), 6 + Math.random()*12, 4 + Math.random()*9, Math.random()*3, 0, 7); x.fill(); } });
+    add(new THREE.CylinderGeometry(0.06, 0.07, 0.02, 18), shiny('#5a3a1a', '#ffd0a0', 40), 0, 0.01, 0); add(new THREE.CylinderGeometry(0.008, 0.008, 0.08), shiny('#c8a040', '#ffffff', 90), 0, 0.05, 0);
+    const gl = add(new THREE.SphereGeometry(0.09, 24, 16), new THREE.MeshPhongMaterial({ map: GLOBE_TEX, shininess: 60 }), 0, 0.17, 0); gl.rotation.z = 0.4;
+    add(new THREE.TorusGeometry(0.1, 0.005, 6, 28, Math.PI*1.2), shiny('#c8a040', '#ffffff', 90), 0, 0.17, 0, 0, Math.PI/2, 0.4);
+  } else if (type === 'typewriter') {
+    add(new THREE.BoxGeometry(0.28, 0.08, 0.22), shiny('#2a4a3a', '#a0c0b0', 50), 0, 0.04, 0); add(new THREE.BoxGeometry(0.3, 0.04, 0.04), lam('#1a1a1a'), 0, 0.1, 0.08);
+    add(new THREE.CylinderGeometry(0.022, 0.022, 0.32, 14), lam('#111'), 0, 0.13, 0.08, 0, 0, Math.PI/2); add(new THREE.BoxGeometry(0.2, 0.12, 0.003), lam('#f4f0e4'), 0, 0.2, 0.09, -0.2);
+    for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) add(new THREE.CylinderGeometry(0.009, 0.009, 0.01, 8), lam('#e8e0d0'), -0.105 + k*0.03 + r*0.008, 0.085 + r*0.008, -0.07 + r*0.03);
+  } else if (type === 'fishbowl') {
+    add(new THREE.SphereGeometry(0.1, 20, 14), new THREE.MeshPhongMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.25, shininess: 140, specular: '#ffffff', depthWrite: false }), 0, 0.1, 0);
+    add(new THREE.SphereGeometry(0.09, 20, 14, 0, Math.PI*2, Math.PI*0.35, Math.PI*0.65), new THREE.MeshLambertMaterial({ color: '#3a9ad8', transparent: true, opacity: 0.45, depthWrite: false }), 0, 0.1, 0);
+    const fish = add(new THREE.SphereGeometry(0.022, 10, 8), lam('#ff8a1a', '#ff6a00', 0.4), 0, 0.09, 0); fish.scale.set(1.6, 1, 0.7); add(new THREE.ConeGeometry(0.016, 0.025, 6), lam('#ff8a1a'), 0.045, 0.09, 0, 0, 0, Math.PI/2);
+  } else if (type === 'cage') {
+    const gold = shiny('#d8b040', '#ffffff', 90);
+    add(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20), gold, 0, 0.01, 0); add(new THREE.SphereGeometry(0.1, 20, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshPhongMaterial({ color: '#d8b040', wireframe: true }), 0, 0.2, 0);
+    for (let k = 0; k < 12; k++) { const a = k/12*Math.PI*2; add(new THREE.CylinderGeometry(0.003, 0.003, 0.19, 4), gold, Math.cos(a)*0.098, 0.105, Math.sin(a)*0.098); }
+    add(new THREE.TorusGeometry(0.02, 0.004, 6, 12), gold, 0, 0.31, 0);
+    add(new THREE.SphereGeometry(0.03, 10, 8), lam('#ffe04a'), 0, 0.08, 0); add(new THREE.ConeGeometry(0.008, 0.02, 6), lam('#ff8a1a'), 0, 0.085, -0.035, -Math.PI/2);
+  } else if (type === 'collar') {
+    const gold = shiny('#ffcf40', '#ffffff', 120, '#3a2800');
+    add(new THREE.TorusGeometry(0.08, 0.016, 10, 28), gold, 0, 0.016, 0, Math.PI/2);
+    for (let k = 0; k < 8; k++) { const a = k/8*Math.PI*2; add(new THREE.SphereGeometry(0.01, 8, 6), new THREE.MeshBasicMaterial({ color: '#8affff' }), Math.cos(a)*0.08, 0.03, Math.sin(a)*0.08); }
+    add(new THREE.CylinderGeometry(0.025, 0.025, 0.004, 6), gold, 0, 0.004, -0.11);
   } else {
     add(new THREE.BoxGeometry(0.14, 0.18, 0.03), lam('#5a2a8a'), 0, 0.09, 0);
     add(new THREE.BoxGeometry(0.11, 0.08, 0.002), new THREE.MeshBasicMaterial({ color: '#ffd24a' }), 0, 0.12, -0.016);
@@ -4301,7 +4363,9 @@ function priceTag(v) {
   x.fillStyle = '#ffd24a'; x.beginPath(); x.roundRect(4, 6, 120, 52, 14); x.fill(); x.fillStyle = '#3a2800'; x.font = '900 36px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$' + v, 64, 34);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); s.scale.set(0.16, 0.08, 1); return s;
 }
-const ROB = { 'TOY BARN': ['robot', 'teddy'], 'SOUND SHACK': ['boombox', 'guitar'], 'JEANS DEPOT': ['jeans', 'sneakers'], 'GAME VAULT': ['console', 'cart'] };
+// every store you can walk into has three things worth taking, all different (the accessory shop is a safe zone, so not that one)
+const ROB = { 'TOY BARN': ['robot', 'teddy', 'rocket'], 'SOUND SHACK': ['boombox', 'guitar', 'phones'], 'JEANS DEPOT': ['jeans', 'sneakers', 'jacket'],
+  'GAME VAULT': ['console', 'cart', 'vr'], 'BOOK NOOK': ['book', 'globe', 'typewriter'], 'PET CORNER': ['fishbowl', 'cage', 'collar'] };
 const loot = [], robStores = [];
 for (const [cx, side, name, kind] of OPEN_STORES) {
   if (!ROB[name]) continue;
@@ -4312,12 +4376,13 @@ for (const [cx, side, name, kind] of OPEN_STORES) {
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshLambertMaterial({ color: '#701010', emissive: '#ff2020', emissiveIntensity: 0.15 }));
   bulb.position.set(cx, DOOR_H + 0.12, side*(MZ + 0.05)); scene.add(bulb); S.bulb = bulb;
   robStores.push(S);
-  const second = kind === 'arcade' ? new V3(cx - 1.5, 1.8, at(2.6)) : kind === 'racks' ? new V3(cx + 1.5, 0, at(3.5)) : new V3(cx - 1.5 - 0.22, 1.1, at(3.5));
-  for (const spot of [new V3(cx, 1.0, at(SD - 1.1)), second]) loot.push({ S, spot, on: false, next: performance.now() + 2000 + Math.random()*8000, g: null, hand: -1, vy: 0, back: 0 });
+  const more = kind === 'arcade' ? [new V3(cx - 1.5, 1.8, at(2.6)), new V3(cx + 1.5, 1.8, at(4.4))] : kind === 'racks' ? [new V3(cx + 1.5, 0, at(3.5)), new V3(cx - 1.5, 0, at(3.5))] : [new V3(cx - 1.5 - 0.22, 1.1, at(3.5)), new V3(cx + 1.5 + 0.22, 1.1, at(3.5))];
+  for (const spot of [new V3(cx, 1.0, at(SD - 1.1)), ...more]) loot.push({ S, spot, on: false, next: performance.now() + 2000 + Math.random()*8000, g: null, hand: -1, vy: 0, back: 0 });
 }
 function placeLoot(L) {
   if (L.g) scene.remove(L.g);
-  L.type = ROB[L.S.name][Math.floor(Math.random()*2)];
+  const taken = loot.filter(o => o !== L && o.S === L.S && o.on).map(o => o.type), free = ROB[L.S.name].filter(t => !taken.includes(t));   // never two of the same thing in one store
+  L.type = free[Math.floor(Math.random()*free.length)] || ROB[L.S.name][0];
   L.g = makeLoot(L.type); L.g.scale.setScalar(1.5); L.g.position.copy(L.spot); L.g.rotation.y = Math.random()*Math.PI*2; scene.add(L.g);
   const glow = glowSprite('#ffc84a', 0.7, 0.35); glow.position.y = 0.12; L.g.add(glow);
   L.tag = priceTag(LOOT_TYPES[L.type].v); L.tag.position.set(0, 0.42, 0); L.g.add(L.tag);
