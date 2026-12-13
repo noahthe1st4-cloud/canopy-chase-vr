@@ -627,8 +627,13 @@ const FIST_GEO = new THREE.IcosahedronGeometry(0.06, 0).scale(1, 0.85, 1.2);
 // monster claws: dark spikes sticking out of the fist all round, hidden until you're a monster
 const CLAW_GEO = new THREE.ConeGeometry(0.014, 0.075, 5).translate(0, 0.07, 0);
 const CLAW_MAT = new THREE.MeshLambertMaterial({ color: '#1a0c0c', emissive: '#5a0000', emissiveIntensity: 0.6, flatShading: true });
-function makeHand(color) {
+// a fist: knuckles along the front and a thumb tucked on the inside (side: -1 left hand, 1 right hand). It turns
+// with your controller, so you can twist and bend your wrists
+const KNUCKLE_GEO = new THREE.SphereGeometry(0.017, 8, 6), THUMB_GEO = new THREE.SphereGeometry(0.02, 8, 6).scale(0.85, 0.85, 1.7);
+function makeHand(color, side = 1) {
   const m = new THREE.Mesh(FIST_GEO, furMat(color));
+  for (let k = 0; k < 4; k++) { const n = new THREE.Mesh(KNUCKLE_GEO, m.material); n.position.set(-0.033 + k*0.022, 0.022, -0.063); m.add(n); }
+  const th = new THREE.Mesh(THUMB_GEO, m.material); th.position.set(-side*0.048, -0.008, -0.04); th.rotation.y = side*0.5; m.add(th);
   const claws = new THREE.Group(); claws.visible = false; m.add(claws);
   for (const [x, y, z] of [[0, 1, -0.3], [0.5, 0.4, -0.8], [-0.5, 0.4, -0.8], [0, -0.3, -1], [0.8, -0.2, 0.2], [-0.8, -0.2, 0.2]]) {
     const c = new THREE.Mesh(CLAW_GEO, CLAW_MAT); c.quaternion.setFromUnitVectors(new V3(0, 1, 0), new V3(x, y, z).normalize()); claws.add(c);
@@ -790,7 +795,7 @@ function makeAvatar(color, name) {
 // ---------- local player ----------
 const hands = [0, 1].map(i => ({
   ctrl: null, gp: null, last: new V3(), wasTouch: false,
-  mesh: makeHand(myColor), name: i ? 'right' : 'left', hapt: 0
+  mesh: makeHand(myColor, i ? 1 : -1), name: i ? 'right' : 'left', hapt: 0
 }));
 hands.forEach(h => scene.add(h.mesh));
 const myArms = [makeArm(myColor), makeArm(myColor)];
@@ -803,6 +808,10 @@ for (const i of [0, 1]) {
     c.getWorldPosition(h.last); h.wasTouch = false; h.lost = false; h.lp = null; xrHold = Math.max(xrHold, 0.15);
   });
   c.addEventListener('disconnected', () => { for (const h of hands) if (h.ctrl === c) { h.ctrl = null; h.gp = null; } });
+  // the grip pose: how the controller sits in your hand. Your fists turn with it (your wrists)
+  const gr = renderer.xr.getControllerGrip(i); rig.add(gr);
+  gr.addEventListener('connected', e => { hands[e.data.handedness === 'left' ? 0 : 1].grip = gr; });
+  gr.addEventListener('disconnected', () => { for (const h of hands) if (h.grip === gr) h.grip = null; });
 }
 const vel = new V3();
 const velHist = Array.from({ length: VEL_HIST }, () => new V3());
@@ -1048,7 +1057,7 @@ let meMonster = false, monsterId = null, monsterT = 0, monEnd = 0, sendBem = nul
 
 function addPeer(id) {
   if (peers.has(id)) return peers.get(id);
-  const p = { id, name: '…', color: '#888888', hat: 0, avatar: makeAvatar('#888888', '…'), hands: [makeHand('#888888'), makeHand('#888888')], arms: [makeArm('#888888'), makeArm('#888888')],
+  const p = { id, name: '…', color: '#888888', hat: 0, avatar: makeAvatar('#888888', '…'), hands: [makeHand('#888888', -1), makeHand('#888888', 1)], tQ: [new THREE.Quaternion(), new THREE.Quaternion()], hasQ: false, arms: [makeArm('#888888'), makeArm('#888888')],
     tHead: new V3(0, -50, 0), tYaw: 0, tL: new V3(0, -50, 0), tR: new V3(0, -50, 0), has: false };
   scene.add(p.avatar); p.hands.forEach(m => scene.add(m));
   peers.set(id, p);
@@ -3437,6 +3446,7 @@ async function connect(roomName) {
       const p = addPeer(id);
       p.tHead.set(d[0], d[1], d[2]); p.tYaw = d[3];
       p.tL.set(d[4], d[5], d[6]); p.tR.set(d[7], d[8], d[9]); p.tPitch = Number.isFinite(d[10]) ? d[10] : 0;
+      if (d.length >= 19 && d.slice(11, 19).every(Number.isFinite)) { p.tQ[0].set(d[11], d[12], d[13], d[14]).normalize(); p.tQ[1].set(d[15], d[16], d[17], d[18]).normalize(); if (!p.hasQ) { p.hands[0].quaternion.copy(p.tQ[0]); p.hands[1].quaternion.copy(p.tQ[1]); } p.hasQ = true; }
       if (!p.has) { p.has = true; p.avatar.position.copy(p.tHead); p.hands[0].position.copy(p.tL); p.hands[1].position.copy(p.tR); }
     });
     setStatus('In room "' + roomName + '". Share the room code with friends.');
@@ -3456,7 +3466,8 @@ function netTick(dt) {
     camera.getWorldDirection(tB);
     const y = Math.atan2(-tB.x, -tB.z);
     const L = hands[0].last, Rh = hands[1].last;
-    sendPose([r3(tA.x), r3(tA.y), r3(tA.z), r3(y), r3(L.x), r3(L.y), r3(L.z), r3(Rh.x), r3(Rh.y), r3(Rh.z), r3(Math.asin(clamp(tB.y, -1, 1)))]);
+    const qL = hands[0].mesh.quaternion, qR = hands[1].mesh.quaternion;   // wrist rotations
+    sendPose([r3(tA.x), r3(tA.y), r3(tA.z), r3(y), r3(L.x), r3(L.y), r3(L.z), r3(Rh.x), r3(Rh.y), r3(Rh.z), r3(Math.asin(clamp(tB.y, -1, 1))), r3(qL.x), r3(qL.y), r3(qL.z), r3(qL.w), r3(qR.x), r3(qR.y), r3(qR.z), r3(qR.w)]);
   }
   const k = 1 - Math.exp(-15*dt);
   for (const p of peers.values()) {
@@ -3464,6 +3475,8 @@ function netTick(dt) {
     let dy = p.tYaw - p.avatar.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     p.avatar.rotation.y += dy*k;
     p.hands[0].position.lerp(p.tL, k); p.hands[1].position.lerp(p.tR, k);
+    if (p.hasQ) { p.hands[0].quaternion.slerp(p.tQ[0], k); p.hands[1].quaternion.slerp(p.tQ[1], k); }   // their wrists
+    else { wristYaw.setFromAxisAngle(Y_UP, p.avatar.rotation.y); p.hands[0].quaternion.copy(wristYaw); p.hands[1].quaternion.copy(wristYaw); }
     heldOverride(p);
     setMonsterLook(p, lookOf(p));
     poseArms(p.arms, p.avatar.position, p.avatar.rotation.y, [p.hands[0].position, p.hands[1].position], p.avatar.userData.monScale || 1);
@@ -4464,6 +4477,7 @@ function lootTick(dt) {
   }
 }
 
+const wristYaw = new THREE.Quaternion();
 const clock = new THREE.Clock();
 let pickTimer = 0, wasSafe = true;
 renderer.setAnimationLoop(() => {
@@ -4476,7 +4490,9 @@ renderer.setAnimationLoop(() => {
     if (rig.position.y < -2 && goodT.ok) { rig.position.copy(lastGood); rig.updateMatrixWorld(true); resyncBody(); }
   }
   if (mode && !dead && rig.position.y < -10) respawn();
-  for (const h of hands) { h.mesh.position.copy(h.last); h.mesh.visible = !!mode && !armGone(h); }
+  // fists follow the controllers' rotation (your wrists); with no controller they just face where you're looking
+  camera.getWorldDirection(tB); wristYaw.setFromAxisAngle(Y_UP, Math.atan2(-tB.x, -tB.z));
+  for (const h of hands) { h.mesh.position.copy(h.last); h.mesh.visible = !!mode && !armGone(h); if (h.ctrl && !h.lost) (h.grip || h.ctrl).getWorldQuaternion(h.mesh.quaternion); else h.mesh.quaternion.copy(wristYaw); }
   myArms.forEach((a, i) => { a.upper.visible = !!mode; a.fore.visible = !!mode && !armGone(hands[i]); });
   if (mode) {
     headWorld(tA); camera.getWorldDirection(tB);
