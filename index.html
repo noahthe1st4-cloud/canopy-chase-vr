@@ -561,12 +561,20 @@ function sweep(a, b, r, out) {
 }
 
 // ---------- avatars ----------
-function labelSprite(text, color = '#e8e0d0', bg = 'rgba(12,11,13,.8)') {
+function labelSprite(text, color = '#e8e0d0', bg = 'rgba(12,11,13,.8)', level = 0) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const x = c.getContext('2d');
   x.fillStyle = bg; x.beginPath(); x.roundRect(4, 4, 248, 56, 28); x.fill();
-  x.fillStyle = color; x.font = '800 34px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(text, 128, 34);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  let cx = 128, room = 236;
+  if (level) {   // a green level badge on the left
+    x.fillStyle = level >= 50 ? '#ffd24a' : level >= 20 ? '#3fdc2a' : '#1f7a2a'; x.beginPath(); x.roundRect(8, 9, 66, 46, 23); x.fill();
+    x.fillStyle = level >= 50 ? '#3a2800' : '#ffffff'; x.font = '900 26px Nunito, sans-serif'; x.fillText(String(level), 41, 34);
+    cx = 162; room = 170;
+  }
+  let fs = 34; x.font = `800 ${fs}px Nunito, sans-serif`;
+  while (fs > 18 && x.measureText(text).width > room) { fs -= 2; x.font = `800 ${fs}px Nunito, sans-serif`; }
+  x.fillStyle = color; x.fillText(text, cx, 34);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
   s.scale.set(0.6, 0.15, 1);
   return s;
@@ -1020,17 +1028,18 @@ function addPeer(id) {
   peers.set(id, p);
   return p;
 }
-function setProfile(p, name, color, hat) {
+function setProfile(p, name, color, hat, level) {
+  level = Math.max(1, Math.min(100, Math.floor(+level || 1)));
   name = String(name || 'Player').slice(0, 12); color = /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888';
   hat = COSMETICS[+hat] ? +hat : 0;
   if (p.hat !== hat) { p.hat = hat; wearCosmetic(p.avatar, hat); if (p.avatar.userData.cos && p.avatar.userData.isMon) p.avatar.userData.cos.visible = false; }
-  if (p.name === name && p.color === color) return;
-  p.name = name; p.color = color;
+  if (p.name === name && p.color === color && p.level === level) return;
+  p.name = name; p.color = color; p.level = level;
   p.avatar.userData.tint(color);
   p.hands.forEach(m => m.material.emissive.set(color));
   if (!p.avatar.userData.isMon) p.arms.forEach(a => a.mat.emissive.set(color));
   p.avatar.remove(p.avatar.userData.label);
-  p.avatar.userData.label = labelSprite(name); p.avatar.userData.label.position.y = 0.45; p.avatar.userData.label.visible = !p.avatar.userData.isMon;
+  p.avatar.userData.label = labelSprite(name, undefined, undefined, level); p.avatar.userData.label.position.y = 0.45; p.avatar.userData.label.visible = !p.avatar.userData.isMon;
   p.avatar.add(p.avatar.userData.label);
   refreshBoard();
 }
@@ -1267,7 +1276,7 @@ const owned = new Set((stored('cc_owned') || '').split(',').map(Number).filter(n
 let myHat = +stored('cc_hat') || 0; if (!owned.has(myHat)) myHat = 0;
 // p: how many players I can see (me included), j: when I joined this room. Newcomers use these to tell if a lobby is full.
 let joinedAt = 0;
-const myProf = () => ({ n: myName, c: myColor, k: myHat, p: peers.size + 1, j: joinedAt });
+const myProf = () => ({ n: myName, c: myColor, k: myHat, p: peers.size + 1, j: joinedAt, l: myLevel });
 function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); }
 const COIN_GEO = new THREE.CylinderGeometry(0.055, 0.055, 0.012, 22).rotateX(Math.PI/2);
 const COIN_MAT = new THREE.MeshLambertMaterial({ color: '#ffd24a', emissive: '#a07010', emissiveIntensity: 0.9 });
@@ -1280,16 +1289,76 @@ const coinList = coinSpots.map(p => {
   return { p, m, on, next: performance.now() + 30000 + Math.random()*90000, spin: Math.random()*6 };
 });
 // coin counter on your left wrist
-const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 80;
+// ---------- levels: earned the hard way ----------
+// XP only comes from doing risky things: staying on the move out in the mall (not idling in a safe zone),
+// grabbing coins out there, outrunning the monster, diving under the closing gate, and (as the monster) catching people.
+// Each level needs more than the last, and every level-up pays out coins.
+const MAX_LEVEL = 100;
+const xpNeed = L => Math.round(50*Math.pow(L, 1.5));           // XP to go from level L to L+1
+let totalXP = Math.max(0, Math.floor(+stored('cc_xp') || 0));
+function levelOf(xp) { let L = 1; while (L < MAX_LEVEL && xp >= xpNeed(L)) { xp -= xpNeed(L); L++; } return { L, into: xp, need: xpNeed(L) }; }
+let myLevel = levelOf(totalXP).L;
+function gainXP(n, why) {
+  if (!mode || n <= 0 || myLevel >= MAX_LEVEL) return;
+  totalXP += n; store('cc_xp', String(totalXP));
+  const now = levelOf(totalXP);
+  if (why) flash('+' + n + ' XP  ' + why, 'rgba(20,90,30,.9)');
+  if (now.L > myLevel) {
+    const from = myLevel; myLevel = now.L;
+    let reward = 0; for (let L = from + 1; L <= myLevel; L++) reward += 3 + Math.floor(L/2);
+    coins += reward; saveProgress();
+    levelUpFx(reward);
+    sendProf?.(myProf()); refreshBoard();
+  }
+  drawWrist(); if (pcPage === 'LEVEL') pcDraw();
+}
+function levelUpFx(reward) {
+  headWorld(tA);
+  for (let k = 0; k < 60; k++) emit(tA, k % 3 ? '#7dff5a' : '#ffd24a', 1.8, 1.2, -0.5);
+  for (const h of hands) pulse(h, 0.8, 250);
+  if (ac) { const t = ac.currentTime; [523, 659, 784, 1047, 1319].forEach((f, i) => tone('square', f, f, t + i*0.09, 0.18, 0.07, 3000)); tone('triangle', 1568, 1568, t + 0.5, 0.5, 0.09); }
+  setTimeout(() => flash('LEVEL UP!  LV ' + myLevel + '   +' + reward + ' coins', 'rgba(30,130,20,.95)'), 60);
+}
+// staying alive out there: 1 XP for every 5 seconds outside the safe zones, but only while actually moving
+let xpRun = 0, xpMoved = 0; const xpLast = new V3();
+let chaseStart = 0, wasSafeXP = true;
+function xpTick(dt) {
+  if (!mode || dead || meMonster) { xpRun = 0; xpMoved = 0; return; }
+  headWorld(tA);
+  const safe = isSafe(tA);
+  if (!safe) {
+    xpMoved += Math.min(1, tA.distanceTo(xpLast));            // ignore teleports
+    xpRun += dt;
+    if (xpRun >= 5) { if (xpMoved > 3) gainXP(1); xpRun = 0; xpMoved = 0; }
+  } else { xpRun = 0; xpMoved = 0; }
+  xpLast.copy(tA);
+  // a last-second dive: getting into the safe store under a gate that's coming down
+  if (safe && !wasSafeXP && !gateOpen && gateT > 0.03 && gateT < 0.7) gainXP(25, 'CLUTCH DIVE!');
+  wasSafeXP = safe;
+}
+// outrunning the Lurker: it was after you for at least 4 seconds and you got away
+function chaseXP(onMe) {
+  const now = performance.now();
+  if (onMe && !chasedMe) chaseStart = now;
+  if (!onMe && chasedMe && !dead && mode && !meMonster && now - chaseStart > 4000) gainXP(40, 'YOU ESCAPED IT!');
+}
+const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 128;
 const wristTex = new THREE.CanvasTexture(wristCanvas);
 const wrist = new THREE.Sprite(new THREE.SpriteMaterial({ map: wristTex, transparent: true, depthWrite: false }));
-wrist.scale.set(0.12, 0.0375, 1); wrist.position.set(0, 0.085, 0.03); hands[0].mesh.add(wrist);
+wrist.scale.set(0.12, 0.06, 1); wrist.position.set(0, 0.095, 0.03); hands[0].mesh.add(wrist);
 function drawWrist() {
-  const x = wristCanvas.getContext('2d'); x.clearRect(0, 0, 256, 80);
+  const x = wristCanvas.getContext('2d'); x.clearRect(0, 0, 256, 128);
   x.fillStyle = 'rgba(10,8,6,.75)'; x.beginPath(); x.roundRect(4, 4, 248, 72, 36); x.fill();
   x.fillStyle = '#ffd24a'; x.beginPath(); x.arc(46, 40, 22, 0, 7); x.fill();
   x.fillStyle = '#a07010'; x.beginPath(); x.arc(46, 40, 13, 0, 7); x.fill();
   x.fillStyle = '#fff2cc'; x.font = '800 44px Nunito, sans-serif'; x.textBaseline = 'middle'; x.fillText(String(coins), 86, 43);
+  // level and progress to the next one
+  const lv = levelOf(totalXP);
+  x.fillStyle = 'rgba(6,24,10,.85)'; x.beginPath(); x.roundRect(4, 82, 248, 42, 21); x.fill();
+  x.fillStyle = '#7dff5a'; x.font = '900 26px Nunito, sans-serif'; x.fillText('LV ' + lv.L, 18, 104);
+  x.fillStyle = '#0d3a14'; x.fillRect(100, 96, 140, 16);
+  x.fillStyle = '#3fdc2a'; x.fillRect(100, 96, lv.L >= MAX_LEVEL ? 140 : 140*lv.into/lv.need, 16);
+  x.strokeStyle = '#7dff5a'; x.lineWidth = 2; x.strokeRect(100, 96, 140, 16);
   if (meMonster) {   // the monster sees its time left instead
     const left = Math.max(0, Math.ceil((monEnd - performance.now())/1000));
     x.clearRect(0, 0, 256, 80); x.fillStyle = 'rgba(70,0,0,.85)'; x.beginPath(); x.roundRect(4, 4, 248, 72, 36); x.fill();
@@ -1309,7 +1378,7 @@ function coinTick(dt) {
     if (!mode || dead) continue;
     if (hands.some(h => h.last.distanceTo(c.m.position) < 0.13) || eyeH.distanceTo(c.m.position) < 0.3) {
       c.on = false; c.m.visible = false; c.next = now + 45000 + Math.random()*90000;
-      coins++; saveProgress(); drawWrist(); pcDraw();
+      coins++; saveProgress(); drawWrist(); pcDraw(); gainXP(5);
       for (let k = 0; k < 18; k++) emit(c.m.position, '#ffd24a', 1.2, 0.6, 2);
       for (const h of hands) pulse(h, 0.5, 40);
       if (ac) { const t = ac.currentTime; tone('triangle', 1320, 1500, t, 0.12, 0.12); tone('triangle', 1760, 2100, t + 0.08, 0.22, 0.1); }
@@ -1785,6 +1854,7 @@ function lurkTick(dt) {
   // it's after you: red edges, a scream the moment it sees you
   const onMe = LK.st === 'chase' && LK.tgt === selfId && !!mode;
   if (onMe && !chasedMe) { roar(); flash('IT SEES YOU. RUN TO THE SAFE STORE!', 'rgba(110,0,0,.92)'); for (const h of hands) pulse(h, 0.8, 300); }
+  chaseXP(onMe);
   chasedMe = onMe; vignette.visible = onMe || !!dead;
   if (vignette.visible) vignette.material.opacity = 0.75 + 0.25*Math.sin(now/200);
   // body: hunched over, swaying, head low; knuckle-walking with alternating hands
@@ -1994,7 +2064,7 @@ function playerMonsterTick(dt) {
           if (dd < bd) { bd = dd; best = p; }
         }
         if (best) {
-          holdV = { id: best.id, hand: i, t: now };
+          holdV = { id: best.id, hand: i, t: now }; gainXP(10, 'GRABBED ONE');
           sendRip?.({ a: 'grab', v: best.id, h: i });
           pulse(h, 1, 120); squelch(0.4); growl(0.6);
         }
@@ -2049,6 +2119,7 @@ function dropVictim(throwIt) {
 function ripVictim(kind, i) {
   const p = peers.get(holdV.id); if (!p) { holdV = null; return; }
   const hold = holdV.hand;
+  gainXP(50, kind === 'heart' ? 'HEART RIPPED' : 'KILL');
   if (kind === 'heart') {                       // the heart comes out in your hand; you keep hold of them
     const d = { id: p.id, kind, x: r3(p.avatar.position.x), y: r3(p.avatar.position.y), z: r3(p.avatar.position.z), yaw: 0, by: selfId, h: [hold, i] };
     sendSplit?.(d); goreEffect(d, selfId);
@@ -2748,7 +2819,7 @@ async function connect(roomName) {
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
-    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k); p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; });
+    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l); p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; });
     getPose((d, id) => {
       if (!Array.isArray(d) || d.length < 10) return;
       const p = addPeer(id);
@@ -2803,7 +2874,7 @@ function refreshBoard() {
   x.fillStyle = '#c1121f'; x.font = '72px Creepster, cursive'; x.fillText('Hollow Canopy', 48, 94);
   x.fillStyle = '#e8e0d0'; x.font = '700 34px Nunito, sans-serif';
   x.fillText('Room: ' + (roomName || '—') + '    Players: ' + (peers.size + 1) + '/' + MAX_PLAYERS, 48, 145);
-  const list = [{ id: selfId, name: myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: p.name, color: p.color }))];
+  const list = [{ id: selfId, name: 'LV' + myLevel + '  ' + myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: 'LV' + (p.level || 1) + '  ' + p.name, color: p.color }))];
   x.font = '700 27px Nunito, sans-serif';
   list.slice(0, MAX_PLAYERS).forEach((p, i) => {
     const cx = i < 10 ? 48 : 540, y = 200 + (i % 10)*32;
@@ -3055,7 +3126,7 @@ function voiceTick() {
 }
 
 // ---------- the computer: press its keys with your hands to change room, name, colour, turning and mic ----------
-const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'HELP'];
+const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'LEVEL', 'HELP'];
 let pcPage = 'ROOM', pcNote = '';
 const pcBuf = { ROOM: '', NAME: '', COLOR: '' };
 var pcCtx = null;   // var: refreshBoard may call pcDraw before this section has run
@@ -3074,9 +3145,9 @@ function pcDraw() {
   x.strokeStyle = '#1d4a28'; x.lineWidth = 6; x.strokeRect(3, 3, W-6, H-6);
   x.font = '700 30px "Courier New", monospace'; x.textBaseline = 'middle';
   PAGES.forEach((pg, i) => {
-    const tx = 16 + i*142;
-    x.fillStyle = pg === pcPage ? G : '#0c2413'; x.fillRect(tx, 18, 134, 52);
-    x.fillStyle = pg === pcPage ? '#030a05' : G; x.textAlign = 'center'; x.fillText(pg, tx + 67, 45);
+    const tx = 12 + i*144;
+    x.fillStyle = pg === pcPage ? G : '#0c2413'; x.fillRect(tx, 18, 136, 52);
+    x.fillStyle = pg === pcPage ? '#030a05' : G; x.textAlign = 'center'; x.fillText(pg, tx + 68, 45);
   });
   x.textAlign = 'left';
   let y = 120;
@@ -3109,6 +3180,17 @@ function pcDraw() {
     line(opt(snapDeg === 30, '4 30') + '  ' + opt(snapDeg === 45, '5 45') + '  ' + opt(snapDeg === 90, '6 90'));
     line('SMOOTH SPEED:', DIM, 28);
     line(opt(smoothSpeed === 90, '7 SLOW') + ' ' + opt(smoothSpeed === 150, '8 MEDIUM') + ' ' + opt(smoothSpeed === 240, '9 FAST'));
+  } else if (pcPage === 'LEVEL') {
+    const lv = levelOf(totalXP);
+    line('LEVEL ' + lv.L + (lv.L >= MAX_LEVEL ? '   (MAX)' : '   ' + lv.into + ' / ' + lv.need + ' XP'), G, 40);
+    x.fillStyle = '#0c2413'; x.fillRect(36, y - 30, 950, 30); x.fillStyle = G; x.fillRect(36, y - 30, lv.L >= MAX_LEVEL ? 950 : 950*lv.into/lv.need, 30); y += 24;
+    line('EARN XP BY TAKING RISKS:', '#ffd24a', 30);
+    line(' +1   EVERY 5 SEC ON THE MOVE IN THE MALL', DIM, 28);
+    line(' +5   EACH COIN YOU GRAB OUT THERE', DIM, 28);
+    line(' +25  DIVE UNDER THE GATE AS IT CLOSES', DIM, 28);
+    line(' +40  GET AWAY WHEN IT CHASES YOU', DIM, 28);
+    line(' +10/+50  GRAB / KILL AS THE MONSTER', DIM, 28);
+    line('EVERY LEVEL UP PAYS COINS. NO XP IN SAFE ZONES.', '#ff6a5a', 26);
   } else if (pcPage === 'MIC') {
     line('VOICE CHAT: ' + (micStream ? 'ON' : 'OFF') + (micStream ? '    MIC: ' + (micMuted ? 'MUTED' : 'LIVE') : ''));
     if (micError) line(micError, '#ff6a5a', 28);
@@ -3156,7 +3238,7 @@ function addKey(label, x, z, w, bg) {
 {
   const front = DESK.z + DESK.d/2;
   const row = (labels, z, off = 0, w = 0.085, pitch = 0.1, bg = '#2a2a30') => labels.forEach((l, i) => addKey(l, off + (i - (labels.length - 1)/2)*pitch, z, w, bg));
-  row(PAGES, front - 0.49, 0, 0.14, 0.155, '#5a1418');
+  row(PAGES, front - 0.49, 0, 0.13, 0.145, '#5a1418');
   row('1234567890'.split(''), front - 0.38);
   row('QWERTYUIOP'.split(''), front - 0.29);
   row('ASDFGHJKL'.split(''), front - 0.2, -0.06);
@@ -3380,6 +3462,7 @@ renderer.setAnimationLoop(() => {
   cosTick();
   accTick(dt);
   goreTick(dt);
+  xpTick(dt);
   limbTick(dt);
   heartTick(dt);
   lurkTick(dt);
