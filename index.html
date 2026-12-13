@@ -786,10 +786,18 @@ function turnBy(ang) {
   headWorld(tB);
   rig.position.add(tA.sub(tB));
   rig.updateMatrixWorld(true);
-  // as in Player.Turn: rotate the velocity history too, and don't count the turn itself as movement
+  // don't count the turn itself as movement
   lastRigPos.add(tB.copy(rig.position).sub(before));
-  const up = new V3(0, 1, 0);
-  velHist.forEach(v => v.applyAxisAngle(up, ang)); velAvg.applyAxisAngle(up, ang); vel.applyAxisAngle(up, ang);
+  // Your momentum stays pointing the way you were actually moving: turning only turns your view.
+  // (Turning the momentum too used to bend your path mid-air, which felt like a fling.)
+  // Hands that aren't holding anything turn with you, so they don't sweep through the air and
+  // count as a push on whatever they brush past.
+  headWorld(tA);
+  for (const h of hands) {
+    if (h.wasTouch) continue;
+    h.last.sub(tA).applyAxisAngle(Y_UP, ang).add(tA);
+    h.prev?.sub(tA).applyAxisAngle(Y_UP, ang).add(tA);
+  }
 }
 function pulse(h, s, ms) {
   if (!h.gp || performance.now() - h.hapt < 60) return;
