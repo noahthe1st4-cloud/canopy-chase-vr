@@ -1956,11 +1956,14 @@ function resetLurker() {
 const MON_TIME = 180;
 const ripCool = new Map();
 const monsterOn = () => !!monsterId && (monsterId === selfId || peers.has(monsterId));
-function playMonster() {
+function playMonster(type = 'lurk') {
   if (dead) return;
   if (monsterOn()) { flash(monsterId === selfId ? 'You are already the monster' : 'Someone else is the monster right now', 'rgba(60,20,20,.9)'); return; }
+  const M = MONSTERS.find(m => m.id === type) || MONSTERS[0];
+  if (myLevel < M.lv) return;
   monsterId = selfId; monsterT = Date.now();
-  sendBem?.({ id: selfId, on: 1, t: monsterT });
+  monType = M.id; monStage = M.id === 'saw' ? 0 : 1; monPulls = 0; sawNeed = 2 + (Math.random() < 0.5 ? 1 : 0); sawPull = null;
+  sendBem?.(bemMsg());
   setMeMonster(true);
 }
 function endMonster() {
@@ -1973,8 +1976,10 @@ function endMonster() {
 function setMeMonster(on) {
   if (meMonster === on) return;
   meMonster = on;
-  for (const h of hands) { h.mesh.userData.claws.visible = on; h.mesh.scale.setScalar(on ? 1.6 : 1); }
-  for (const a of myArms) { a.thick = on ? 2 : 1; a.mat.color.set(on ? '#120808' : '#1c1b1d'); a.mat.emissive.set(on ? '#3a0000' : myColor); }
+  const lurk = on && monType !== 'saw';
+  for (const h of hands) { h.mesh.userData.claws.visible = lurk; h.mesh.scale.setScalar(lurk ? 1.6 : 1); }
+  for (const a of myArms) { a.thick = lurk ? 2 : 1; a.mat.color.set(lurk ? '#120808' : '#1c1b1d'); a.mat.emissive.set(lurk ? '#3a0000' : myColor); }
+  if (!on) { sawPull = null; myBlades.forEach(b => b.visible = false); sawRig.g.visible = sawRig.handle.visible = sawRig.cord.visible = false; }
   wrist.visible = true;
   if (on) {
     monEnd = performance.now() + MON_TIME*1000;
@@ -1991,8 +1996,9 @@ function setMeMonster(on) {
     vel.set(0, 0, 0); velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0);
     rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
     for (const h of hands) { h.wasTouch = false; handTarget(h, h.last); }
-    roar(); hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 0.6;
-    flash('YOU ARE THE MONSTER. Grip to grab a player, grip their head or body with your other hand and pull. Hold A + X to stop.', 'rgba(110,0,0,.92)');
+    if (monType === 'saw') flash('You are the SAWBACK. GRIP the handle on your chest strap and YANK it out to start your saws!', 'rgba(140,70,10,.94)');
+    else { roar(); hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 0.6; }
+    if (monType !== 'saw') flash('YOU ARE THE MONSTER. Grip to grab a player, grip their head or body with your other hand and pull. Hold A + X to stop.', 'rgba(110,0,0,.92)');
   } else {
     respawn();
     flash('Your turn as the monster is over.', 'rgba(60,20,20,.9)');
@@ -2007,7 +2013,13 @@ function onBem(d, from) {
       if (monsterT < d.t || (monsterT === d.t && monsterId < d.id)) return;
       if (monsterId === selfId) setMeMonster(false);
     }
+    const was = monsterId === d.id ? monType + monStage : '';
     monsterId = d.id; monsterT = +d.t || 0;
+    monType = d.m === 'saw' ? 'saw' : 'lurk'; monStage = d.m === 'saw' ? (d.s ? 1 : 0) : 1;
+    const p = peers.get(d.id), dist = p?.has ? p.avatar.position.distanceTo(eyeH) : 30, vol = 0.4 + 0.6*near(dist, 30);
+    if (monType === 'saw' && was && (+d.pl || 0) > (monPulls || 0) && !monStage) pullSFX(vol);
+    if (monType === 'saw' && was === 'saw0' && monStage) startSFX(vol);
+    monPulls = +d.pl || 0;
   } else if (monsterId === d.id) {
     monsterId = null; lurkerReturns();
   }
@@ -2020,18 +2032,24 @@ function lurkerReturns() {
   if (n) { LK.pos.copy(n.p); LK.net.copy(n.p); }
 }
 // a remote player's look switches to the monster while they're it
-function setMonsterLook(p, on) {
+// look: '' (a normal player), 'lurk', 'cold' (a monkey in the saw harness) or 'saw' (the running Sawback)
+const lookOf = p => p.id !== monsterId ? '' : monType !== 'saw' ? 'lurk' : monStage ? 'saw' : 'cold';
+function setMonsterLook(p, look) {
   const u = p.avatar.userData;
-  if (!!u.isMon === on) return;
-  u.isMon = on;
+  if ((u.look || '') === look) return;
+  u.look = look;
+  const big = look === 'lurk' || look === 'saw', s = look === 'lurk' ? 1.8 : look === 'saw' ? 1.6 : 1;
+  u.isMon = big; u.monScale = s;
   if (!u.monParts) { u.monParts = makeMonsterParts(); p.avatar.add(u.monParts); }
-  u.monParts.visible = on;
+  u.monParts.visible = look === 'lurk';
+  if (!u.sawParts && look) { u.sawParts = makeSawParts(); p.avatar.add(u.sawParts); }
+  if (u.sawParts) { u.sawParts.visible = look === 'cold' || look === 'saw'; u.sawParts.userData.hot.visible = look === 'saw'; }
   u.tint(p.color);
-  p.avatar.scale.setScalar(on ? 1.8 : 1);
-  u.label.visible = !on;
-  if (u.cos) u.cos.visible = !on;
-  for (const m of p.hands) { m.userData.claws.visible = on; m.scale.setScalar(on ? 1.8 : 1); }
-  for (const a of p.arms) { a.thick = on ? 2.2 : 1; a.len = on ? 1.5 : 1; a.mat.color.set(on ? '#120808' : '#1c1b1d'); a.mat.emissive.set(on ? '#3a0000' : p.color); }
+  p.avatar.scale.setScalar(s);
+  u.label.visible = !big;
+  if (u.cos) u.cos.visible = !big;
+  for (const m of p.hands) { m.userData.claws.visible = look === 'lurk'; m.scale.setScalar(look === 'lurk' ? 1.8 : look === 'saw' ? 1.4 : 1); }
+  for (const a of p.arms) { a.thick = big ? 2.2 : 1; a.len = big ? 1.5 : 1; a.mat.color.set(look === 'lurk' ? '#120808' : look === 'saw' ? '#2a2522' : '#1c1b1d'); a.mat.emissive.set(look === 'lurk' ? '#3a0000' : look === 'saw' ? '#3a1800' : p.color); }
 }
 // while a player is the monster: their growls, the red edge when they're close, their grabs, their timer
 // Monster controls: squeeze GRIP on a player to grab them (they dangle from your claw). Let go to drop or throw them.
@@ -2052,7 +2070,8 @@ function playerMonsterTick(dt) {
   if (!meMonster) { holdV = null; return; }
   if (holdV?.release && now > holdV.release) holdV = null;           // heartless: they're gone
   if (holdV && (!peers.has(holdV.id) || now - holdV.t > 15000)) dropVictim(false);
-  for (let i = 0; i < 2; i++) {
+  if (monType === 'saw') sawLocalTick(dt);
+  else for (let i = 0; i < 2; i++) {
     const h = hands[i], g = !dead && gripNow(h), other = hands[1 - i];
     if (g && !h.mg) {                                           // squeezed
       if (!holdV) {
@@ -2186,7 +2205,7 @@ function heldTick(k) {
   const r = (dead.rt ?? 0) + (dead.how === 'heart' ? 2.8 : 0);   // long enough to watch it crush your heart
   if (k > r + 0.9) { blackout.visible = true; blackout.material.opacity = Math.min(1, (k - r - 0.9)/0.8); }
   if (k > r + 2.2) {
-    const why = dead.kind === 'gate' ? 'The gate crushed you.' : dead.how === 'heart' ? 'The monster tore your heart out.' : dead.how === 'head' ? 'The monster tore your head off.' : 'The monster ripped you in half.';
+    const why = dead.kind === 'gate' ? 'The gate crushed you.' : dead.how === 'heart' ? 'The monster tore your heart out.' : dead.how === 'saw' ? 'The Sawback cut you in half.' : dead.how === 'head' ? 'The monster tore your head off.' : 'The monster ripped you in half.';
     dead = null; respawn();
     flash(why + ' You woke up in the safe store.', 'rgba(80,10,10,.9)');
   }
@@ -2355,8 +2374,8 @@ function goreEffect(d, from) {
   gibsAt(core, d.kind === 'head' ? 8 : 16, 3.5, floor);
   splat(pos.x, floor, pos.z, 1.1, 0.4);
   if (d.id === selfId) {                    // it's you
-    if (dead && dead.kind === 'held') { dead.ripped = true; dead.rt = (performance.now() - dead.t0)/1000; dead.how = d.kind; }
-    else if (!dead) dead = { kind: d.kind === 'crush' ? 'gate' : 'held', t0: performance.now(), ripped: true, rt: 0, how: d.kind };
+    if (dead && dead.kind === 'held') { dead.ripped = true; dead.rt = (performance.now() - dead.t0)/1000; dead.how = d.saw ? 'saw' : d.kind; }
+    else if (!dead) dead = { kind: d.kind === 'crush' ? 'gate' : 'held', t0: performance.now(), ripped: true, rt: 0, how: d.saw ? 'saw' : d.kind };
     hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 1; bloodOnScreen(1);
     for (const h of hands) pulse(h, 1, 900);
     if (d.kind !== 'crush') return;      // a crush victim gets to see their own two halves
@@ -2719,18 +2738,320 @@ extraBodies.push({ g: statue, color: () => '#3a0000' });
     poseArm(a, sW, hand.position, pW);
   });
 }
+
+// ---------- SAWBACK: the level 20 monster ----------
+// You start as a normal monkey in a motor harness: an engine on your back, a pull-start handle on the chest strap.
+// Grab the handle and yank it out (it takes a couple of pulls to catch). The engine roars and you become the Sawback:
+// big, with a saw bar out of each forearm, exhaust stacks smoking over your head and a welder's visor.
+// Swing a running saw through a player to cut them in half.
+const SAW_LEVEL = 20;
+let monType = 'lurk', monStage = 1, monPulls = 0;            // what the current monster is (mine or someone else's)
+const metal = (c, s = 60) => new THREE.MeshPhongMaterial({ color: c, shininess: s, specular: '#888888' });
+const ENGINE_MAT = metal('#d8661a', 40), DARK_MAT = metal('#26262a', 80), STEEL_MAT = metal('#b8bcc4', 120);
+const CHAIN_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#303034'; x.fillRect(0, 0, 32, 64);
+  x.fillStyle = '#d8dce4'; for (let y = 0; y < 64; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(8, y + 8); x.lineTo(0, y + 16); x.fill(); x.beginPath(); x.moveTo(32, y + 8); x.lineTo(24, y + 16); x.lineTo(32, y + 24); x.fill(); }
+  x.fillStyle = '#8a8e96'; for (let y = 4; y < 64; y += 8) x.fillRect(12, y, 8, 4);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 9); return t;
+})();
+const CHAIN_MAT = new THREE.MeshPhongMaterial({ map: CHAIN_TEX, shininess: 90, specular: '#cccccc' });
+// one saw: an orange motor housing at the wrist and a bar with a running chain, pointing along +Z
+function makeBlade(len = 0.55) {
+  const g = new THREE.Group();
+  const house = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.13), ENGINE_MAT); house.position.z = 0.02; g.add(house);
+  const fins = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.02, 0.1), DARK_MAT); fins.position.set(0, 0.05, 0.02); g.add(fins);
+  const chain = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.01, len + 0.02).translate(0, 0, (len + 0.02)/2), CHAIN_MAT); chain.position.z = 0.06; g.add(chain);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.014, len).translate(0, 0, len/2), STEEL_MAT); bar.position.z = 0.06; g.add(bar);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.011, 16, 1, false, 0, Math.PI).rotateY(-Math.PI/2), CHAIN_MAT); tip.position.z = 0.06 + len + 0.01; g.add(tip);
+  return g;
+}
+// the harness and (once running) the Sawback's head gear, in avatar space (head at the origin, facing -Z)
+function makeSawParts() {
+  const g = new THREE.Group(), hot = new THREE.Group(); g.add(hot); g.userData.hot = hot;
+  const box = (w, h, d, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.x = rx; return o; };
+  g.add(box(0.24, 0.2, 0.13, ENGINE_MAT, 0, -0.3, 0.2));                 // engine on the back
+  g.add(box(0.2, 0.04, 0.14, DARK_MAT, 0, -0.18, 0.2));                   // cylinder head fins
+  g.add(box(0.06, 0.06, 0.06, DARK_MAT, 0.08, -0.36, 0.28));              // air filter
+  for (const s of [-1, 1]) g.add(box(0.035, 0.03, 0.36, DARK_MAT, s*0.13, -0.27, 0.02, 0.15));   // straps over the shoulders
+  g.add(box(0.28, 0.035, 0.03, DARK_MAT, 0, -0.33, -0.15));               // chest strap
+  g.add(box(0.11, 0.08, 0.05, ENGINE_MAT, 0.07, -0.31, -0.17));           // the starter box on the strap
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.09, 8).rotateZ(Math.PI/2), DARK_MAT); handle.position.set(0.09, -0.27, -0.2); g.add(handle);
+  // running: a saw bar bursting up out of the top of the head, exhaust stacks either side, and a visor with a hot orange slit
+  const top = makeBlade(0.42); top.position.set(0, 0.1, 0.01); top.rotation.x = -Math.PI/2 - 0.25; hot.add(top);
+  for (const s of [-1, 1]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.3, 10), DARK_MAT); pipe.position.set(s*0.13, 0.02, 0.15); pipe.rotation.z = -s*0.25; hot.add(pipe);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.007, 6, 12), STEEL_MAT); lip.position.set(s*0.168, 0.165, 0.15); lip.rotation.x = Math.PI/2; hot.add(lip);
+  }
+  hot.add(box(0.2, 0.11, 0.025, STEEL_MAT, 0, 0.04, -0.15));
+  const slit = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.02), new THREE.MeshBasicMaterial({ color: '#ff8a1a' })); slit.position.set(0, 0.045, -0.164); slit.rotation.y = Math.PI; hot.add(slit);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ff7a10', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); glow.position.set(0, 0.045, -0.18); glow.scale.set(0.3, 0.12, 1); hot.add(glow);
+  return g;
+}
+// ----- sounds -----
+let engine = null;
+function sawNoise() { if (!nbuf) squelch(0.001); return nbuf; }
+function makeEngine() {
+  if (!ac) return null;
+  const out = ac.createGain(); out.gain.value = 0; out.connect(master);
+  const shaper = ac.createWaveShaper(); const k = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const v = i/512 - 1; k[i] = Math.tanh(v*4); } shaper.curve = k;
+  const bp = ac.createBiquadFilter(); bp.type = 'peaking'; bp.frequency.value = 1400; bp.gain.value = 10;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+  shaper.connect(bp).connect(lp).connect(out);
+  const a = ac.createOscillator(); a.type = 'sawtooth'; const b = ac.createOscillator(); b.type = 'square';
+  const ag = ac.createGain(); ag.gain.value = 0.5; const bg = ac.createGain(); bg.gain.value = 0.25;
+  a.connect(ag).connect(shaper); b.connect(bg).connect(shaper);
+  const n = ac.createBufferSource(); n.buffer = sawNoise(); n.loop = true; const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2600; nf.Q.value = 0.7; const ng = ac.createGain(); ng.gain.value = 0.35;
+  n.connect(nf).connect(ng).connect(shaper);
+  // the putt-putt of the cylinder
+  const lfo = ac.createOscillator(); lfo.type = 'square'; const lg = ac.createGain(); lg.gain.value = 0.18; lfo.connect(lg).connect(ag.gain);
+  a.start(); b.start(); n.start(); lfo.start();
+  return { out, a, b, lfo, nf };
+}
+function engineSet(vol, rev) {
+  if (!ac) return;
+  if (!engine) { if (vol < 0.01) return; engine = makeEngine(); }
+  const t = ac.currentTime, f = 38 + rev*95;
+  engine.out.gain.setTargetAtTime(vol, t, 0.08);
+  engine.a.frequency.setTargetAtTime(f, t, 0.06); engine.b.frequency.setTargetAtTime(f*1.51, t, 0.06);
+  engine.lfo.frequency.setTargetAtTime(f/2, t, 0.06); engine.nf.frequency.setTargetAtTime(1800 + rev*2600, t, 0.06);
+}
+function noiseHit(t, dur, f0, f1, vol, q = 2) {
+  const s = ac.createBufferSource(); s.buffer = sawNoise();
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(master); s.start(t, Math.random()*0.5); s.stop(t + dur + 0.05);
+}
+function pullSFX(vol) {            // the starter cord zipping out, then the engine turning over and coughing
+  if (!ac || vol < 0.02) return; const t = ac.currentTime;
+  noiseHit(t, 0.32, 700, 3200, 0.5*vol, 3);
+  tone('square', 90, 40, t + 0.02, 0.25, 0.12*vol, 900);
+  for (let i = 0; i < 4; i++) tone('sawtooth', 70 - i*6, 45, t + 0.28 + i*0.12, 0.1, (0.28 - i*0.06)*vol, 700);
+}
+function startSFX(vol) {           // it catches: a big rev up, then settles into the idle
+  if (!ac || vol < 0.02) return; const t = ac.currentTime;
+  for (let i = 0; i < 3; i++) tone('sawtooth', 60, 55, t + i*0.08, 0.07, 0.25*vol, 900);
+  tone('sawtooth', 50, 190, t + 0.25, 0.55, 0.32*vol, 2600); tone('square', 75, 285, t + 0.25, 0.55, 0.14*vol, 2600);
+  tone('sawtooth', 190, 70, t + 0.8, 0.7, 0.28*vol, 2200);
+  noiseHit(t + 0.25, 1.1, 1500, 3500, 0.35*vol, 1);
+}
+function cutSFX(vol) {             // biting into someone
+  if (!ac || vol < 0.02) return; const t = ac.currentTime;
+  tone('sawtooth', 120, 230, t, 0.35, 0.3*vol, 3000); noiseHit(t, 0.6, 2500, 900, 0.6*vol, 1.5);
+}
+// ----- the local Sawback -----
+const sawRig = (() => {   // what you see on your own chest before it starts: the starter box, the handle and its cord
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.05), ENGINE_MAT); g.add(box);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.1, 8).rotateZ(Math.PI/2), DARK_MAT); scene.add(handle); handle.visible = false;
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 5).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: '#e8e0c0' })); scene.add(cord); cord.visible = false;
+  return { g, box, handle, cord, rest: new V3(), anchor: new V3() };
+})();
+const myBlades = [makeBlade(), makeBlade()]; myBlades.forEach(b => { b.visible = false; scene.add(b); });
+let sawPull = null, sawNeed = 3;
+const segDist = (p, a, b) => { tE.copy(b).sub(a); const l = tE.lengthSq(); const t = l ? clamp(tF.copy(p).sub(a).dot(tE)/l, 0, 1) : 0; return tF.copy(a).addScaledVector(tE, t).distanceTo(p); };
+function placeBlade(b, elbow, hand) {
+  tD.copy(hand).sub(elbow); if (tD.lengthSq() < 1e-6) tD.set(0, 0, -1);
+  b.position.copy(hand); b.quaternion.setFromUnitVectors(ZAX, tD.normalize());
+}
+function sawLocalTick(dt) {
+  const now = performance.now();
+  headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.normalize();
+  const rx = -tB.z, rz = tB.x;
+  const R = sawRig, cold = monStage === 0;
+  R.anchor.set(tA.x + rx*0.07 + tB.x*0.14, tA.y - 0.34, tA.z + rz*0.07 + tB.z*0.14);
+  R.rest.set(R.anchor.x + rx*0.04 + tB.x*0.04, R.anchor.y + 0.03, R.anchor.z + rz*0.04 + tB.z*0.04);
+  R.g.visible = R.handle.visible = cold;
+  R.g.position.copy(R.anchor); R.g.rotation.y = Math.atan2(-tB.x, -tB.z);
+  if (cold) {
+    for (let i = 0; i < 2; i++) {
+      const h = hands[i], g = !dead && gripNow(h);
+      if (g && !h.sg && !sawPull && h.last.distanceTo(R.handle.position) < 0.14) { sawPull = { i, done: false }; pulse(h, 0.6, 60); }
+      if (!g && sawPull?.i === i) sawPull = null;
+      h.sg = g;
+    }
+    if (sawPull) {
+      R.handle.position.copy(hands[sawPull.i].last);
+      const len = R.handle.position.distanceTo(R.anchor);
+      pulse(hands[sawPull.i], clamp(len*1.6, 0.1, 0.9), 20);
+      if (len > 0.5 && !sawPull.done) { sawPull.done = true; sawPullDone(); }
+    } else R.handle.position.lerp(R.rest, 1 - Math.exp(-18*dt));
+    R.handle.rotation.y = R.g.rotation.y;
+    tD.copy(R.handle.position).sub(R.anchor); const L = tD.length();
+    R.cord.visible = L > 0.06; R.cord.position.copy(R.anchor); R.cord.scale.set(1, Math.max(0.001, L), 1);
+    if (L > 1e-4) R.cord.quaternion.setFromUnitVectors(Y_UP, tD.divideScalar(L));
+  } else R.cord.visible = false;
+  // running: the saws ride on your forearms, and anything they pass through at speed is cut in half
+  let rev = 0;
+  for (let i = 0; i < 2; i++) {
+    const b = myBlades[i]; b.visible = !cold && mode && !armGone(hands[i]);
+    if (!b.visible) continue;
+    const sp = handVel(i).length(); rev = Math.max(rev, clamp(sp/4, 0, 1));
+    placeBlade(b, myArms[i].fore.position, hands[i].last);   // leaves the blade's direction in tD
+    tC.copy(hands[i].last).addScaledVector(tD, 0.6);   // the tip
+    const hh = hands[i]; hh.ss = (hh.ss || 0) + (sp - (hh.ss || 0))*(1 - Math.exp(-12*dt));   // smoothed, so tracking jitter doesn't count as a swing
+    if (hh.ss < 1.3 || dead) continue;
+    for (const p of peers.values()) {
+      if (!p.has || isSafe(p.tHead) || ripCool.get(p.id) > now || p.hideUntil > now) continue;
+      const head = p.avatar.position; tE2.copy(head); tE2.y -= 0.28;
+      if (segDist(head, hands[i].last, tC) < 0.2 || segDist(tE2, hands[i].last, tC) < 0.24) { sawCut(p, i); break; }
+    }
+  }
+  if (!cold) {
+    engineSet(0.3, rev);
+    if (Math.random() < dt*6) { headWorld(tA); for (const s of [-1, 1]) { tC.set(tA.x + rx*s*0.2 - tB.x*0.25, tA.y + 0.25, tA.z + rz*s*0.2 - tB.z*0.25); emit(tC, '#3a3a40', 0.4, 1.2, -0.6); } }
+  }
+}
+const tE2 = new V3();
+const bemMsg = () => ({ id: selfId, on: 1, t: monsterT, m: monType, s: monStage, pl: monPulls });
+function sawPullDone() {
+  monPulls++;
+  sendBem?.(bemMsg());
+  pullSFX(1);
+  if (monPulls >= sawNeed) setTimeout(sawIgnite, 350);
+  else setTimeout(() => flash(monPulls === 1 ? 'It coughed... PULL AGAIN, HARDER!' : 'Almost! ONE MORE PULL!', 'rgba(140,70,10,.92)'), 300);
+}
+function sawIgnite() {
+  if (!meMonster || monType !== 'saw' || monStage) return;
+  monStage = 1; sawPull = null;
+  sendBem?.(bemMsg());
+  startSFX(1);
+  for (const h of hands) { h.mesh.scale.setScalar(1.4); pulse(h, 1, 600); }
+  for (const a of myArms) { a.thick = 1.8; a.mat.color.set('#2a2522'); a.mat.emissive.set('#3a1800'); }
+  hitFlash.material.color.set('#ff7a10'); hitFlash.material.opacity = 0.7;
+  headWorld(tA); for (let k = 0; k < 60; k++) emit(tA, k % 2 ? '#3a3a40' : '#ff8a1a', 1.8, 1.1, -0.3);
+  flash('VRRRRRM! YOUR SAWS ARE RUNNING. Swing them through players. Hold A + X to stop.', 'rgba(150,60,0,.94)');
+}
+function sawCut(p, i) {
+  const d = { id: p.id, kind: 'half', x: r3(p.avatar.position.x), y: r3(p.avatar.position.y), z: r3(p.avatar.position.z), yaw: r3(p.avatar.rotation.y), c: p.color, k: p.hat, saw: 1 };
+  sendSplit?.(d);
+  ripCool.set(p.id, performance.now() + 6000);
+  goreEffect(d, selfId);
+  cutSFX(1); pulse(hands[i], 1, 400);
+  gainXP(50, 'SAWED IN HALF');
+}
+// ----- every frame, for whoever the Sawback is -----
+let sawSmoke = 0;
+function sawTick(dt) {
+  CHAIN_TEX.offset.y = (CHAIN_TEX.offset.y + dt*9) % 1;
+  if (meMonster && monType === 'saw') return;               // sawLocalTick runs inside the monster tick
+  sawRig.g.visible = sawRig.handle.visible = sawRig.cord.visible = false; myBlades.forEach(b => b.visible = false);
+  let vol = 0, rev = 0.15;
+  for (const p of peers.values()) {
+    const running = p.avatar.userData.look === 'saw';
+    if (running && !p.blades) { p.blades = [makeBlade(), makeBlade()]; p.blades.forEach(b => scene.add(b)); }
+    if (!p.blades) continue;
+    p.blades.forEach((b, i) => { b.visible = running && p.avatar.visible && p.hands[i].visible; if (b.visible) { placeBlade(b, p.arms[i].fore.position, p.hands[i].position); b.scale.setScalar(1.4); } });
+    if (!running) continue;
+    const dist = p.avatar.position.distanceTo(eyeH);
+    vol = Math.max(vol, 0.45*near(dist, 30));
+    const mv = p.sawPrev ? p.hands[0].position.distanceTo(p.sawPrev[0]) + p.hands[1].position.distanceTo(p.sawPrev[1]) : 0;
+    p.sawPrev = [p.hands[0].position.clone(), p.hands[1].position.clone()];
+    rev = Math.max(rev, clamp(mv/dt/6, 0, 1));
+    sawSmoke += dt; if (sawSmoke > 0.15) { sawSmoke = 0; tA.copy(p.avatar.position); tA.y += 0.35*1.6; emit(tA, '#3a3a40', 0.4, 1.4, -0.6); }
+  }
+  engineSet(mode ? vol : 0, rev);
+}
+
+// ---------- the monster menu: pick who you play as ----------
+const MONSTERS = [
+  { id: 'lurk', name: 'THE LURKER', lv: 1, lines: ['GRAB, LIFT AND', 'TEAR THEM APART', 'OR RIP OUT A HEART'], col: '#c01818' },
+  { id: 'saw', name: 'SAWBACK', lv: SAW_LEVEL, lines: ['PULL-START YOUR RIG,', 'THEN SWING YOUR SAWS', 'THROUGH ANYONE'], col: '#e06a10' }
+];
+const monMenu = (() => {   // pops up in front of you when you press PLAY; built facing +Z in its own space
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  const face = m => [lam('#333'), lam('#333'), lam('#333'), lam('#333'), m, lam('#333')];
+  const cards = [];
+  MONSTERS.forEach((M, i) => {
+    const x0 = i ? 0.27 : -0.27;
+    const c = document.createElement('canvas'); c.width = 256; c.height = 300; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.515), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    card.position.set(x0, 0.27, 0); g.add(card);
+    const bc = document.createElement('canvas'); bc.width = 256; bc.height = 64; const btex = new THREE.CanvasTexture(bc);
+    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.075, 0.03), face(new THREE.MeshBasicMaterial({ map: btex })));
+    btn.position.set(x0, -0.05, 0.02); g.add(btn);
+    // a little spinning model of each monster above its card
+    const col = M.id === 'saw' ? '#5a5048' : '#3a0000';
+    const mini = makeAvatar(col, ''); mini.userData.isMon = true;
+    mini.userData.label.visible = false; mini.userData.cheeks.forEach(o => o.visible = false); mini.userData.tint(col);
+    if (M.id === 'saw') { const sp = makeSawParts(); mini.add(sp); for (const s of [-1, 1]) { const b = makeBlade(0.4); b.position.set(s*0.26, -0.4, -0.12); b.rotation.set(-0.6, 0, 0); mini.add(b); } }
+    else { const mp = makeMonsterParts(); mp.visible = true; mini.add(mp); }
+    mini.scale.setScalar(0.26); mini.position.set(x0, 0.66, -0.05); g.add(mini);
+    cards.push({ M, card, c, tex, btn, bc, btex, mini });
+  });
+  const xc = document.createElement('canvas'); xc.width = xc.height = 64;
+  { const x = xc.getContext('2d'); x.fillStyle = '#444'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#fff'; x.lineWidth = 8; x.beginPath(); x.moveTo(16, 16); x.lineTo(48, 48); x.moveTo(48, 16); x.lineTo(16, 48); x.stroke(); }
+  const close = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.03), face(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(xc) })));
+  close.position.set(0.55, 0.5, 0.02); g.add(close);
+  return { g, cards, close, until: 0, cool: 0 };
+})();
+const mmW = new V3();function drawMonMenu() {
+  for (const C of monMenu.cards) {
+    const { M } = C, locked = myLevel < M.lv, x = C.c.getContext('2d');
+    x.clearRect(0, 0, 256, 300);
+    x.fillStyle = 'rgba(10,10,12,.92)'; x.beginPath(); x.roundRect(4, 4, 248, 292, 18); x.fill();
+    x.strokeStyle = locked ? '#555' : M.col; x.lineWidth = 6; x.stroke();
+    x.textAlign = 'center'; x.fillStyle = locked ? '#888' : '#fff'; x.font = '900 30px Nunito, sans-serif'; x.fillText(M.name, 128, 50);
+    x.font = '800 18px Nunito, sans-serif'; x.fillStyle = locked ? '#ff6a5a' : '#7dff5a';
+    x.fillText(M.lv > 1 ? (locked ? 'LOCKED  ·  NEED LEVEL ' + M.lv : 'UNLOCKED  ·  LEVEL ' + M.lv) : 'FREE FOR EVERYONE', 128, 82);
+    x.fillStyle = locked ? '#777' : '#ffd04a'; x.font = '700 17px Nunito, sans-serif'; M.lines.forEach((l, i) => x.fillText(l, 128, 130 + i*26));
+    if (locked) {   // a padlock
+      x.fillStyle = '#c8c8c8'; x.fillRect(100, 218, 56, 44); x.strokeStyle = '#c8c8c8'; x.lineWidth = 9; x.beginPath(); x.arc(128, 218, 18, Math.PI, 0); x.stroke();
+      x.fillStyle = '#333'; x.fillRect(124, 232, 8, 16);
+    } else { x.fillStyle = '#aaa'; x.font = '700 15px Nunito, sans-serif'; x.fillText('3 MINUTES · A+X TO STOP', 128, 250); }
+    C.tex.needsUpdate = true;
+    const b = C.bc.getContext('2d'), busy = monsterOn();
+    b.fillStyle = busy ? '#666' : locked ? '#5a1010' : M.col; b.fillRect(0, 0, 256, 64);
+    b.fillStyle = '#fff'; b.font = '900 30px Nunito, sans-serif'; b.textAlign = 'center'; b.textBaseline = 'middle';
+    b.fillText(busy ? 'IN USE' : locked ? 'LV ' + M.lv + ' 🔒' : 'SELECT', 128, 34);
+    C.btex.needsUpdate = true;
+  }
+}
+function openMonMenu() {
+  if (monsterOn()) { flash(monsterId === selfId ? 'You are already the monster' : 'Someone else is the monster right now', 'rgba(60,20,20,.9)'); return; }
+  headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.normalize();
+  monMenu.g.position.set(tA.x + tB.x*0.6, tA.y - 0.3, tA.z + tB.z*0.6);
+  monMenu.g.rotation.set(0, Math.atan2(-tB.x, -tB.z), 0);
+  monMenu.g.visible = true; monMenu.until = performance.now() + 30000; monMenu.cool = performance.now() + 500; drawMonMenu();
+  flash('PICK YOUR MONSTER', 'rgba(60,20,20,.9)');
+}
+function monMenuTick(dt) {
+  const M = monMenu, now = performance.now();
+  if (!M.g.visible) return;
+  for (const C of M.cards) C.mini.rotation.y += dt*0.8;
+  if (now > M.until || !mode || dead || meMonster || monsterOn()) { M.g.visible = false; return; }
+  if (now < M.cool) return;
+  M.g.updateMatrixWorld(true);
+  for (const h of hands) {
+    if (h.last.distanceTo(M.close.getWorldPosition(mmW)) < 0.07) { M.cool = now + 600; M.g.visible = false; pcClick(); return; }
+    for (const C of M.cards) {
+      if (h.last.distanceTo(C.btn.getWorldPosition(mmW)) > 0.11) continue;
+      M.cool = now + 1200; pulse(h, 0.7, 60); pcClick();
+      C.btn.position.z = 0.01; setTimeout(() => { C.btn.position.z = 0.02; }, 150);
+      if (myLevel < C.M.lv) {
+        flash(C.M.name + ' unlocks at LEVEL ' + C.M.lv + '. You are LEVEL ' + myLevel + '. Keep earning XP!', 'rgba(110,20,20,.92)');
+        if (ac) tone('square', 180, 120, ac.currentTime, 0.25, 0.12, 900);
+        return;
+      }
+      M.g.visible = false;
+      playMonster(C.M.id);
+      return;
+    }
+  }
+}
 function drawPedestal() {
   const x = pedCanvas.getContext('2d'), W = 256, H = 208;
   x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, W, H); x.strokeStyle = '#5a5a60'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
-  x.fillStyle = '#f2efe6'; x.font = '800 30px Nunito, sans-serif'; x.textAlign = 'center'; x.fillText('THE LURKER', W/2, 40);
+  x.fillStyle = '#f2efe6'; x.font = '800 30px Nunito, sans-serif'; x.textAlign = 'center'; x.fillText('BE THE MONSTER', W/2, 40);
   x.font = '700 17px Nunito, sans-serif'; x.fillStyle = '#ffd04a';
-  ['GRIP A PLAYER TO GRAB THEM', 'OTHER HAND: GRIP HEAD OR BODY', 'AND PULL TO TEAR THEM APART', '3 MINUTES  ·  HOLD A+X TO STOP'].forEach((t, i) => x.fillText(t, W/2, 72 + i*24));
+  ['THE LURKER  ·  FREE', 'SAWBACK  ·  LEVEL ' + SAW_LEVEL, 'PRESS PLAY TO PICK ONE', '3 MINUTES  ·  HOLD A+X TO STOP'].forEach((t, i) => x.fillText(t, W/2, 72 + i*24));
   pedTex.needsUpdate = true;
   const p = playCanvas.getContext('2d'), mine = monsterId === selfId, busy = monsterOn() && !mine;
   p.fillStyle = busy ? '#777' : mine ? '#c01818' : '#f4f4f4'; p.fillRect(0, 0, 160, 56);
   p.fillStyle = busy || mine ? '#fff' : '#111'; p.font = '800 30px Nunito, sans-serif'; p.textAlign = 'center'; p.textBaseline = 'middle';
   p.fillText(busy ? 'IN USE' : mine ? 'PLAYING' : 'PLAY', 80, 30);
   playTex.needsUpdate = true;
+  if (monMenu.g.visible) drawMonMenu();
 }
 drawPedestal();
 let playCool = 0;
@@ -2741,7 +3062,7 @@ function pedestalTick(dt) {
     playCool = performance.now() + 1500;
     playButton.position.x -= 0.008; setTimeout(() => { playButton.position.x += 0.008; }, 150);
     pulse(h, 0.7, 60); pcClick();
-    playMonster();
+    openMonMenu();
   }
 }
 // lamps flicker now and then
@@ -2799,7 +3120,7 @@ async function connect(roomName) {
     });
     let getBem; [sendBem, getBem] = action('bem'); getBem((d, id) => onBem(d, id));
     let getRip; [sendRip, getRip] = action('rip'); getRip((d, id) => onRip(d, id));
-    let getSplit; [sendSplit, getSplit] = action('split'); getSplit((d, id) => { if (d && (d.kind === 'crush' || d.kind === 'arm' ? d.id === id : (id === monsterId && d.by === id))) goreEffect(d, id); });
+    let getSplit; [sendSplit, getSplit] = action('split'); getSplit((d, id) => { if (d && (d.kind === 'crush' || d.kind === 'arm' ? d.id === id : (id === monsterId && (d.by === id || (d.saw && d.kind === 'half'))))) goreEffect(d, id); });
     let getEat; [sendEat, getEat] = action('eat');
     getEat(d => { if (d && typeof d.v === 'string' && [d.x, d.y, d.z].every(Number.isFinite) && !LK.kill) beginKill(d.v, d); });
     let getCheek; [sendCheek, getCheek] = action('cheek');
@@ -2814,7 +3135,7 @@ async function connect(roomName) {
       addPeer(id);
       if (micStream) quiet(() => addStreamTo(micStream, id));
       sendProf(myProf(), id);
-      if (meMonster) sendBem({ id: selfId, on: 1, t: monsterT }, id);
+      if (meMonster) sendBem(bemMsg(), id);
       if (gateTime) sendGate({ o: gateOpen, t: gateTime }, id);
       refreshBoard();
     });
@@ -2853,8 +3174,8 @@ function netTick(dt) {
     p.avatar.rotation.y += dy*k;
     p.hands[0].position.lerp(p.tL, k); p.hands[1].position.lerp(p.tR, k);
     heldOverride(p);
-    setMonsterLook(p, p.id === monsterId);
-    poseArms(p.arms, p.avatar.position, p.avatar.rotation.y, [p.hands[0].position, p.hands[1].position], p.avatar.userData.isMon ? 1.8 : 1);
+    setMonsterLook(p, lookOf(p));
+    poseArms(p.arms, p.avatar.position, p.avatar.rotation.y, [p.hands[0].position, p.hands[1].position], p.avatar.userData.monScale || 1);
     const shown = !(p.hideUntil > performance.now());
     const ag = p.armGone || [0, 0], nowP = performance.now();
     p.avatar.visible = shown; p.hands.forEach((m, i) => m.visible = shown && !(ag[i] > nowP)); p.arms.forEach((a, i) => { a.upper.visible = shown; a.fore.visible = shown && !(ag[i] > nowP); });
@@ -3459,6 +3780,7 @@ renderer.setAnimationLoop(() => {
   if (!dead) pcTick(dt);
   gateTick(dt);
   pedestalTick(dt);
+  monMenuTick(dt); sawTick(dt);
   cosTick();
   accTick(dt);
   goreTick(dt);
