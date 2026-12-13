@@ -11,51 +11,43 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#05060a;font:16px/1.5 Nunito,system-ui,sans-serif;color:var(--cream)}
 canvas{display:block}
-#menu{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at center,rgba(5,6,10,.35),rgba(5,6,10,.95) 70%);z-index:5;overflow:auto}
-.card{width:min(460px,100%);background:var(--deep);border:1px solid #2a0d10;border-radius:22px;padding:28px;box-shadow:0 0 80px rgba(193,18,31,.18),0 20px 60px rgba(0,0,0,.6)}
-h1{font:400 56px/1.05 Creepster,cursive;margin:0 0 6px;color:var(--sun);letter-spacing:.02em;text-shadow:0 0 18px rgba(193,18,31,.45)}
-.sub{margin:0 0 20px;opacity:.85}
-label{display:block;font-weight:800;margin:14px 0 6px}
-input{width:100%;font:inherit;font-size:16px;padding:12px 14px;border-radius:12px;border:2px solid var(--leaf);background:#050506;color:var(--cream)}
-input:focus,button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
-#swatches{display:flex;flex-wrap:wrap;gap:8px}
-.sw{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}
-.sw.on{border-color:var(--cream)}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
-button.big{flex:1 1 160px;min-height:52px;font:800 17px Nunito,sans-serif;border:0;border-radius:14px;cursor:pointer;background:var(--sun);color:#fff}
-button.alt{background:var(--leaf);color:var(--cream)}
-button:disabled{opacity:.45;cursor:not-allowed}
-#status{margin-top:14px;font-size:14px;opacity:.9;min-height:1.5em}
-details{margin-top:14px;font-size:14px;opacity:.9}
-summary{cursor:pointer;font-weight:800}
-.credit{margin:16px 0 0;font-size:13px;opacity:.6}
-.credit a{color:var(--cream)}
-</style>
+#splash{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;background:radial-gradient(ellipse at center,#120608 0%,#05060a 70%);cursor:pointer;text-align:center;transition:opacity .5s}
+#splash.gone{opacity:0;pointer-events:none}
+#face{width:min(300px,60vw);height:auto;filter:drop-shadow(0 0 30px rgba(193,18,31,.35))}
+#face .eye{animation:glow 2.4s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:.75}50%{opacity:1}}
+h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun);letter-spacing:.03em;text-shadow:0 0 18px rgba(193,18,31,.45)}
+#status{font:800 20px Nunito,sans-serif;min-height:1.5em}
+#status.ready{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+#bar{width:min(320px,70vw);height:6px;border-radius:3px;background:#1b0b0d;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--sun);transition:width .3s}
+.credit{position:fixed;bottom:10px;left:0;right:0;margin:0;font-size:12px;opacity:.5}
+.credit a{color:var(--cream)}</style>
 </head>
 <body>
-<div id="menu"><div class="card">
+<div id="splash" role="button" tabindex="0" aria-label="Enter the game">
+  <svg id="face" viewBox="0 0 200 200" aria-hidden="true">
+    <polygon points="100,8 150,22 176,58 182,104 170,150 140,182 100,194 60,182 30,150 18,104 24,58 50,22" fill="#1a1517"/>
+    <polygon points="100,8 150,22 176,58 100,46 24,58 50,22" fill="#241d20"/>
+    <polygon points="28,84 100,64 172,84 166,100 100,86 34,100" fill="#0d0a0b"/>
+    <polygon points="52,96 92,92 96,118 84,134 56,130 44,112" fill="#3b2f2c"/>
+    <polygon points="148,96 108,92 104,118 116,134 144,130 156,112" fill="#3b2f2c"/>
+    <circle class="eye" cx="72" cy="110" r="10" fill="#ff1a10"/>
+    <circle class="eye" cx="128" cy="110" r="10" fill="#ff1a10"/>
+    <circle cx="72" cy="110" r="3.5" fill="#ffd0c0"/>
+    <circle cx="128" cy="110" r="3.5" fill="#ffd0c0"/>
+    <polygon points="62,136 100,124 138,136 146,168 120,186 80,186 54,168" fill="#4a3d39"/>
+    <polygon points="78,142 100,134 122,142 114,156 86,156" fill="#2a2120"/>
+    <ellipse cx="90" cy="148" rx="6" ry="4" fill="#0b0808"/>
+    <ellipse cx="110" cy="148" rx="6" ry="4" fill="#0b0808"/>
+    <polyline points="78,172 92,168 100,172 108,168 122,172" fill="none" stroke="#0b0808" stroke-width="3" stroke-linejoin="round"/>
+  </svg>
   <h1>Hollow Canopy</h1>
-  <p class="sub">Something hunts in the dead woods. Swing your arms to run, climb and fling yourself through the trees. One player is the Hunter. If the Hunter's hand touches you, you become the Hunter.</p>
-  <label for="nm">Your name</label>
-  <input id="nm" maxlength="12" autocomplete="off">
-  <label>Fur colour</label>
-  <div id="swatches"></div>
-  <label for="rm">Room code (friends type the same one)</label>
-  <input id="rm" maxlength="24" autocomplete="off">
-  <div class="row">
-    <button id="vr" class="big" disabled>Checking for VR…</button>
-    <button id="mic" class="big alt">Voice chat: off</button>
-  </div>
-  <div id="status"></div>
-  <details open><summary>How to play</summary>
-    <p>VR headset only. Open this page in your headset's browser (Quest Browser works) and press Enter VR. Sound on, for the full effect.</p>
-    <p>You have no legs. Push your hands against the ground, walls and branches to move. Push down hard and let go to jump. Right thumbstick snap-turns. You carry a light on your head. When the Hunter gets close, you'll hear your heartbeat. If you're the Hunter, your hands glow red: touch someone to pass the curse on.</p>
-    <p>Butt cheeks: reach behind another player, squeeze the grip button on a cheek and yank to rip it off. Let go to throw it. You can grab loose cheeks off the ground too. They grow back after 20 seconds.</p>
-    <p>Voice chat: press the Voice chat button and allow the microphone. You hear players from where they are, and their name lights up green when they talk. Click the left thumbstick to mute yourself.</p>
-  </details>
-  <p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
-</div></div>
-
+  <div id="bar"><i></i></div>
+  <div id="status">Loading…</div>
+</div>
+<p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -81,19 +73,20 @@ const TAG_COOLDOWN = 2500;
 const COLORS = ['#c96a2b','#7a4a2a','#3b3b3b','#e7d3a8','#d94848','#4a7fd9','#8a5cc7','#2fa86a'];
 const NAMES = ['Mango','Kiwi','Bongo','Pip','Coco','Fig','Juno','Taro','Zuzu','Nib'];
 
-// ---------- menu ----------
-let myColor = COLORS[0], myName = '';
-try { myColor = localStorage.getItem('cc_color') || myColor; myName = localStorage.getItem('cc_name') || ''; } catch(e) {}
-if (!myName) myName = NAMES[Math.floor(Math.random()*NAMES.length)] + Math.floor(Math.random()*90+10);
-$('nm').value = myName;
-$('rm').value = (location.hash.slice(1) || 'woods').replace(/[^a-z0-9-]/gi,'').slice(0,24) || 'woods';
-$('swatches').innerHTML = COLORS.map(c => `<button class="sw${c===myColor?' on':''}" style="background:${c}" data-c="${c}" aria-label="colour ${c}"></button>`).join('');
-$('swatches').addEventListener('click', e => {
-  const c = e.target.dataset.c; if (!c) return;
-  myColor = c;
-  document.querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === c));
-});
-const setStatus = t => { $('status').textContent = t; };
+// ---------- saved settings (changed in game on the computer) ----------
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
+const stored = k => { try { return localStorage.getItem(k); } catch(e) { return null; } };
+const cleanRoom = r => String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+let myColor = /^#[0-9a-f]{6}$/i.test(stored('cc_color') || '') ? stored('cc_color') : COLORS[0];
+let myName = (stored('cc_name') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+if (!myName) myName = (NAMES[Math.floor(Math.random()*NAMES.length)] + Math.floor(Math.random()*90+10)).toUpperCase();
+const PUBLIC_ROOM = 'WOODS';
+let startRoom = cleanRoom(location.hash.slice(1)) || cleanRoom(stored('cc_room')) || PUBLIC_ROOM;
+let turnMode = ['snap', 'smooth', 'none'].includes(stored('cc_turn')) ? stored('cc_turn') : 'snap';
+let snapDeg = [30, 45, 90].includes(+stored('cc_snap')) ? +stored('cc_snap') : 45;
+let smoothSpeed = [90, 150, 240].includes(+stored('cc_smooth')) ? +stored('cc_smooth') : 150;   // degrees per second
+let splashStatus = 'Loading…';
+const setStatus = t => { splashStatus = t; };   // shown on the computer screen once in game
 
 // ---------- renderer / scene ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -138,6 +131,10 @@ addBox(0, 4, -W, W*2, 8, 1, 'rock'); addBox(0, 4, W, W*2, 8, 1, 'rock');
 addBox(-W, 4, 0, 1, 8, W*2, 'rock'); addBox(W, 4, 0, 1, 8, W*2, 'rock');
 addBox(0, 0.25, 0, 5, 0.5, 5, 'wood');            // spawn deck
 addBox(0, 1.5, -3.2, 5, 3, 0.4, 'wood');           // scoreboard wall
+// the computer: a desk with a keyboard you press with your hands, and a monitor behind it
+const DESK = { x: 1.35, z: -1.35, w: 1.2, d: 0.55, top: 1.25 };
+addBox(DESK.x, (0.5 + DESK.top)/2, DESK.z, DESK.w, DESK.top - 0.5, DESK.d, 'wood');
+addBox(DESK.x, DESK.top + 0.5, DESK.z - DESK.d/2 - 0.08, 1.05, 0.72, 0.14, 'rock');
 const trees = [];
 for (let i = 0; i < 400 && trees.length < 24; i++) {
   const a = R()*Math.PI*2, d = 7 + R()*30;
@@ -412,7 +409,8 @@ new GLTFLoader().load('gorilla.glb', gl => {
   gl.scene.traverse(o => { if (o.isMesh) { o.geometry = cutLegs(o.geometry); o.material.side = THREE.DoubleSide; } });
   gorillaTpl = gl.scene;
   for (const p of peers.values()) buildBody(p.avatar, p.color);
-}, undefined, e => console.warn('Gorilla model failed to load, using simple avatars', e));
+  ready.model = true; splashUpdate();
+}, undefined, e => { console.warn('Gorilla model failed to load, using simple avatars', e); ready.model = true; splashUpdate(); });
 
 function buildBody(g, color) {
   const u = g.userData;
@@ -483,7 +481,7 @@ const vel = new V3();
 const velHist = Array.from({ length: VEL_HIST }, () => new V3());
 const velAvg = new V3(), lastRigPos = new V3();
 let velIdx = 0, mode = null; // mode is 'vr' while in a VR session
-const SPAWN = new V3(0, 0.5, 1.2);
+const SPAWN = new V3(1.35, 0.5, -0.55);   // just in front of the computer
 function respawn() {
   rig.position.copy(SPAWN); rig.rotation.set(0, 0, 0); vel.set(0, 0, 0);
   velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0); lastRigPos.copy(rig.position);
@@ -647,15 +645,22 @@ function stepVR(dt) {
   });
 }
 
-// snap turn around the head
+// turning with the right thumbstick: snap, smooth or none (set on the computer)
 let turnReady = true;
-function snapTurn() {
+function turnTick(dt) {
+  if (turnMode === 'none') return;
   const g = hands[1].gp || hands[0].gp; if (!g) return;
   const x = g.axes[2] ?? g.axes[0] ?? 0;
+  if (turnMode === 'smooth') {
+    if (Math.abs(x) > 0.2) turnBy(-Math.sign(x)*(Math.abs(x) - 0.2)/0.8*smoothSpeed*Math.PI/180*dt);
+    return;
+  }
   if (Math.abs(x) < 0.3) { turnReady = true; return; }
   if (!turnReady || Math.abs(x) < 0.75) return;
   turnReady = false;
-  const ang = x > 0 ? -Math.PI/4 : Math.PI/4;
+  turnBy((x > 0 ? -1 : 1)*snapDeg*Math.PI/180);
+}
+function turnBy(ang) {
   headWorld(tA);
   const before = tC.copy(rig.position);
   rig.rotation.y += ang;
@@ -784,7 +789,7 @@ const r3 = v => Math.round(v*1000)/1000;
 let poseTimer = 0;
 function netTick(dt) {
   poseTimer += dt;
-  if (sendPose && poseTimer > 0.05 && peers.size) {
+  if (sendPose && mode && poseTimer > 0.05 && peers.size) {
     poseTimer = 0;
     headWorld(tA);
     camera.getWorldDirection(tB);
@@ -839,6 +844,7 @@ function refreshBoard() {
   x.font = '600 26px Nunito, sans-serif'; x.fillStyle = 'rgba(232,224,208,.6)';
   x.fillText(peers.size ? 'Run. If the Hunter touches you, you become the Hunter.' : 'You are alone here… for now.', 48, 548);
   boardTex.needsUpdate = true;
+  pcDraw();
   const me = itId === selfId;
   for (const h of hands) { h.mesh.material.emissive.set(me ? '#ff0000' : myColor); h.mesh.material.emissiveIntensity = me ? 1 : 0.3; }
 }
@@ -1012,15 +1018,17 @@ function cheekTick(dt) {
 
 // ---------- voice chat: your mic is sent to everyone in the room, and you hear each player from where they are ----------
 let micStream = null, micMuted = false, addStreamTo = null, removeStreamAll = null;
-let micWanted = false; try { micWanted = localStorage.getItem('cc_mic') === '1'; } catch(e) {}
+let micWanted = stored('cc_mic') !== '0';   // voice chat is on unless you turned it off on the computer
+let micError = '';
 const quiet = r => { try { const x = r(); if (Array.isArray(x)) x.forEach(y => y?.catch?.(() => {})); else x?.catch?.(() => {}); } catch(e) {} };
-function micLabel() { $('mic').textContent = micStream ? (micMuted ? 'Voice chat: on, mic muted' : 'Voice chat: on') : 'Voice chat: off'; }
+function micLabel() { pcDraw(); }
 async function enableMic() {
   if (micStream) return true;
-  if (!navigator.mediaDevices?.getUserMedia) { setStatus('This browser can\'t use a microphone here.'); return false; }
+  if (!navigator.mediaDevices?.getUserMedia) { micError = 'NO MICROPHONE IN THIS BROWSER'; micLabel(); return false; }
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  } catch (e) { setStatus('Microphone not allowed, so voice chat is off. (' + (e.message || e.name) + ')'); micLabel(); return false; }
+  } catch (e) { micError = 'MIC BLOCKED: ALLOW IT IN THE BROWSER'; micLabel(); return false; }
+  micError = '';
   micStream.getAudioTracks().forEach(t => t.enabled = !micMuted);
   if (addStreamTo) quiet(() => addStreamTo(micStream));
   micLabel(); return true;
@@ -1031,16 +1039,10 @@ function disableMic() {
   micStream.getTracks().forEach(t => t.stop()); micStream = null; micLabel();
 }
 function toggleMute() {
-  if (!micStream) { flash('Voice chat is off (turn it on in the menu)', 'rgba(40,40,40,.85)'); return; }
+  if (!micStream) { flash('Voice chat is off (turn it on at the computer)', 'rgba(40,40,40,.85)'); return; }
   micMuted = !micMuted; micStream.getAudioTracks().forEach(t => t.enabled = !micMuted);
   flash(micMuted ? 'Mic muted' : 'Mic on', micMuted ? 'rgba(120,20,20,.85)' : 'rgba(20,90,40,.85)'); micLabel();
 }
-$('mic').onclick = async () => {
-  if (micStream) { disableMic(); micWanted = false; }
-  else { micWanted = await enableMic(); }
-  try { localStorage.setItem('cc_mic', micWanted ? '1' : '0'); } catch(e) {}
-};
-micLabel();
 function attachVoice(id, stream) {
   const p = addPeer(id);
   detachVoice(p);
@@ -1091,44 +1093,243 @@ function voiceTick() {
   }
 }
 
-// ---------- start ----------
+// ---------- the computer: press its keys with your hands to change room, name, colour, turning and mic ----------
+const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'HELP'];
+let pcPage = 'ROOM', pcNote = '';
+const pcBuf = { ROOM: '', NAME: '', COLOR: '' };
+var pcCtx = null;   // var: refreshBoard may call pcDraw before this section has run
+const pcCanvas = document.createElement('canvas'); pcCanvas.width = 1024; pcCanvas.height = 676;
+const pcTex = new THREE.CanvasTexture(pcCanvas);
+const MON_Z = DESK.z - DESK.d/2 - 0.08;
+const pcScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.62), new THREE.MeshBasicMaterial({ map: pcTex }));
+pcScreen.position.set(DESK.x, DESK.top + 0.5, MON_Z + 0.071); scene.add(pcScreen);
+const pcGlow = new THREE.PointLight('#7dff9a', 1.2, 2.2, 1.5); pcGlow.position.set(DESK.x, DESK.top + 0.45, MON_Z + 0.4); scene.add(pcGlow);
+pcCtx = pcCanvas.getContext('2d');
+
+function pcDraw() {
+  if (!pcCtx) return;
+  const x = pcCtx, W = 1024, H = 676, G = '#7dff9a', DIM = 'rgba(125,255,154,.55)';
+  x.fillStyle = '#030a05'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#1d4a28'; x.lineWidth = 6; x.strokeRect(3, 3, W-6, H-6);
+  x.font = '700 30px "Courier New", monospace'; x.textBaseline = 'middle';
+  PAGES.forEach((pg, i) => {
+    const tx = 20 + i*164;
+    x.fillStyle = pg === pcPage ? G : '#0c2413'; x.fillRect(tx, 18, 154, 52);
+    x.fillStyle = pg === pcPage ? '#030a05' : G; x.textAlign = 'center'; x.fillText(pg, tx + 77, 45);
+  });
+  x.textAlign = 'left';
+  let y = 120;
+  const line = (t, c = G, size = 34) => { x.fillStyle = c; x.font = `700 ${size}px "Courier New", monospace`; x.fillText(t, 36, y); y += size + 18; };
+  const cursor = (Math.floor(performance.now()/500) % 2) ? '_' : ' ';
+  const opt = (on, t) => (on ? '> ' : '  ') + t;
+  if (pcPage === 'ROOM') {
+    line('ROOM: ' + (roomName || '-') + '    PLAYERS: ' + (peers.size + 1));
+    line('TYPE A ROOM CODE, THEN PRESS ENTER.', DIM, 28);
+    line('FRIENDS TYPE THE SAME CODE TO JOIN YOU.', DIM, 28);
+    y += 10; line('> ' + pcBuf.ROOM + cursor, G, 52); y += 10;
+    line('ENTER WITH NOTHING TYPED = PUBLIC ROOM (' + PUBLIC_ROOM + ')', DIM, 26);
+    line(String(splashStatus).toUpperCase().slice(0, 52), DIM, 22);
+  } else if (pcPage === 'NAME') {
+    line('NAME: ' + myName);
+    line('TYPE A NEW NAME (UP TO 12), THEN ENTER.', DIM, 28);
+    y += 10; line('> ' + pcBuf.NAME + cursor, G, 52);
+  } else if (pcPage === 'COLOR') {
+    line('COLOR CODE: ' + myColor.toUpperCase());
+    x.fillStyle = myColor; x.fillRect(760, 96, 200, 90);
+    line('TYPE 6 CHARACTERS (0-9, A-F), THEN ENTER.', DIM, 28);
+    line('E.G. 7A4A2A BROWN, 4A7FD9 BLUE, D94848 RED', DIM, 26);
+    y += 10; line('> #' + pcBuf.COLOR + cursor, G, 52);
+    if (pcBuf.COLOR.length === 6) { x.fillStyle = '#' + pcBuf.COLOR; x.fillRect(760, y - 90, 200, 70); }
+  } else if (pcPage === 'TURN') {
+    line('RIGHT THUMBSTICK TURNS YOU.', DIM, 28);
+    line(opt(turnMode === 'snap', '1 SNAP TURN') + '   ' + opt(turnMode === 'smooth', '2 SMOOTH'));
+    line(opt(turnMode === 'none', '3 NO TURNING'));
+    y += 6; line('SNAP ANGLE:', DIM, 28);
+    line(opt(snapDeg === 30, '4 30') + '  ' + opt(snapDeg === 45, '5 45') + '  ' + opt(snapDeg === 90, '6 90'));
+    line('SMOOTH SPEED:', DIM, 28);
+    line(opt(smoothSpeed === 90, '7 SLOW') + ' ' + opt(smoothSpeed === 150, '8 MEDIUM') + ' ' + opt(smoothSpeed === 240, '9 FAST'));
+  } else if (pcPage === 'MIC') {
+    line('VOICE CHAT: ' + (micStream ? 'ON' : 'OFF') + (micStream ? '    MIC: ' + (micMuted ? 'MUTED' : 'LIVE') : ''));
+    if (micError) line(micError, '#ff6a5a', 28);
+    y += 6;
+    line(opt(!!micStream, '1 VOICE CHAT ON'));
+    line(opt(!micStream, '2 VOICE CHAT OFF'));
+    line(opt(micMuted, '3 MUTE / UNMUTE MY MIC'));
+    line('CLICK THE LEFT THUMBSTICK TO MUTE ANY TIME.', DIM, 26);
+  } else {
+    line('PUSH THE GROUND AND WALLS TO MOVE.', G, 30);
+    line('SHOVE DOWN HARD AND LET GO TO JUMP.', G, 30);
+    line('THE HUNTER GLOWS RED. ITS TOUCH', G, 30);
+    line('MAKES YOU THE HUNTER.', G, 30);
+    line('GRIP A BUTT CHEEK AND YANK TO RIP IT.', G, 30);
+    line('LET GO OF GRIP TO THROW IT.', G, 30);
+  }
+  x.fillStyle = DIM; x.font = '700 24px "Courier New", monospace';
+  x.fillText(pcNote || 'PRESS THE KEYS WITH YOUR HANDS', 36, H - 34);
+  pcTex.needsUpdate = true;
+}
+
+// keyboard on the desk
+const keys = [];
+const KEY_H = 0.025, KEY_D = 0.08;
+const keySide = new THREE.MeshLambertMaterial({ color: '#141416' });
+function keyFace(label, w, bg) {
+  const c = document.createElement('canvas'); c.width = Math.round(128*w/0.085); c.height = 120;
+  const x = c.getContext('2d');
+  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#e8e0d0'; x.font = `800 ${label.length > 2 ? 44 : 70}px Nunito, sans-serif`;
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, c.width/2, 64);
+  const t = new THREE.CanvasTexture(c);
+  return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35 });
+}
+function addKey(label, x, z, w, bg) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, KEY_H, KEY_D), [keySide, keySide, keyFace(label, w, bg), keySide, keySide, keySide]);
+  m.position.set(DESK.x + x, DESK.top + KEY_H/2, z); scene.add(m);
+  keys.push({ label, mesh: m, x: DESK.x + x, z, w, down: 0 });
+}
+{
+  const front = DESK.z + DESK.d/2;
+  const row = (labels, z, off = 0, w = 0.085, pitch = 0.1, bg = '#2a2a30') => labels.forEach((l, i) => addKey(l, off + (i - (labels.length - 1)/2)*pitch, z, w, bg));
+  row(PAGES, front - 0.49, 0, 0.155, 0.175, '#5a1418');
+  row('1234567890'.split(''), front - 0.38);
+  row('QWERTYUIOP'.split(''), front - 0.29);
+  row('ASDFGHJKL'.split(''), front - 0.2, -0.06);
+  row('ZXCVBNM'.split(''), front - 0.11, -0.12);
+  addKey('DEL', 0.5, front - 0.2, 0.12, '#6a1d1d');
+  addKey('ENTER', 0.4, front - 0.11, 0.24, '#1d5a2a');
+}
+const pcClick = () => { if (ac) tone('square', 1400, 900, ac.currentTime, 0.04, 0.05, 3000); };
+function setMyColor(c) {
+  myColor = c; store('cc_color', c);
+  myArms.forEach(a => a.mat.emissive.set(c));
+  sendProf?.({ n: myName, c: myColor }); refreshBoard();
+}
+async function switchRoom(code) {
+  code = cleanRoom(code) || PUBLIC_ROOM;
+  if (code === roomName && room) { pcNote = 'YOU ARE ALREADY IN ' + code; return; }
+  const old = room; room = null;
+  sendPose = sendProf = sendTag = sendState = sendCheek = null; addStreamTo = removeStreamAll = null;
+  try { await old?.leave?.(); } catch(e) {}
+  for (const id of [...peers.keys()]) removePeer(id);
+  for (const o of loose.values()) scene.remove(o.mesh);
+  loose.clear();
+  itId = null; itTime = 0;
+  roomName = code; store('cc_room', code);
+  try { history.replaceState(null, '', '#' + code); } catch(e) {}
+  pcNote = 'JOINED ROOM ' + code;
+  connect(code.toLowerCase());
+}
+function pcPress(label) {
+  pcClick(); pcNote = '';
+  if (PAGES.includes(label)) { pcPage = label; return; }
+  const text = pcPage === 'ROOM' || pcPage === 'NAME' || pcPage === 'COLOR';
+  if (label === 'DEL') { if (text) pcBuf[pcPage] = pcBuf[pcPage].slice(0, -1); return; }
+  if (label === 'ENTER') {
+    if (pcPage === 'ROOM') { switchRoom(pcBuf.ROOM); pcBuf.ROOM = ''; }
+    else if (pcPage === 'NAME') {
+      if (pcBuf.NAME) { myName = pcBuf.NAME; store('cc_name', myName); sendProf?.({ n: myName, c: myColor }); refreshBoard(); pcNote = 'NAME SAVED'; pcBuf.NAME = ''; }
+    } else if (pcPage === 'COLOR') {
+      if (pcBuf.COLOR.length === 6) { setMyColor('#' + pcBuf.COLOR.toLowerCase()); pcNote = 'COLOR SAVED'; pcBuf.COLOR = ''; }
+      else pcNote = 'A COLOR CODE NEEDS 6 CHARACTERS';
+    }
+    return;
+  }
+  if (pcPage === 'ROOM' || pcPage === 'NAME') { if (pcBuf[pcPage].length < 12) pcBuf[pcPage] += label; return; }
+  if (pcPage === 'COLOR') {
+    if (!/^[0-9A-F]$/.test(label)) { pcNote = 'ONLY 0-9 AND A-F IN A COLOR CODE'; return; }
+    if (pcBuf.COLOR.length < 6) pcBuf.COLOR += label; return;
+  }
+  if (pcPage === 'TURN') {
+    const n = +label;
+    if (n >= 1 && n <= 3) { turnMode = ['snap', 'smooth', 'none'][n-1]; store('cc_turn', turnMode); }
+    else if (n >= 4 && n <= 6) { snapDeg = [30, 45, 90][n-4]; turnMode = 'snap'; store('cc_snap', snapDeg); store('cc_turn', turnMode); }
+    else if (n >= 7 && n <= 9) { smoothSpeed = [90, 150, 240][n-7]; turnMode = 'smooth'; store('cc_smooth', smoothSpeed); store('cc_turn', turnMode); }
+    return;
+  }
+  if (pcPage === 'MIC') {
+    if (label === '1') { micWanted = true; store('cc_mic', '1'); micMuted = false; enableMic().then(() => micStream?.getAudioTracks().forEach(t => t.enabled = true)); }
+    else if (label === '2') { micWanted = false; store('cc_mic', '0'); disableMic(); }
+    else if (label === '3') toggleMute();
+  }
+}
+let pcRedraw = 0;
+function pcTick(dt) {
+  const now = performance.now();
+  for (const h of hands) {
+    let hit = null;
+    if (mode && h.last.y > DESK.top - 0.01 && h.last.y < DESK.top + 0.085) {
+      for (const k of keys) if (Math.abs(h.last.x - k.x) < k.w/2 + 0.01 && Math.abs(h.last.z - k.z) < KEY_D/2 + 0.008) { hit = k; break; }
+    }
+    if (hit && hit !== h.key && now > (h.keyCool || 0)) {
+      h.keyCool = now + 220; hit.down = now + 140;
+      pcPress(hit.label); pcDraw(); pulse(h, 0.4, 30);
+    }
+    h.key = hit;
+  }
+  for (const k of keys) k.mesh.position.y = DESK.top + KEY_H/2 - (now < k.down ? 0.012 : 0);
+  pcRedraw += dt; if (pcRedraw > 0.5) { pcRedraw = 0; pcDraw(); }   // blinking cursor
+}
+
+// ---------- start: a loading screen, then one tap drops you straight into the game ----------
+const ready = { model: false, xr: null };
+let entering = false, inSession = false;
+function splashUpdate() {
+  const s = $('status'), bar = document.querySelector('#bar i');
+  s.className = '';
+  if (ready.xr === false) {
+    bar.style.width = '100%';
+    s.textContent = window.isSecureContext ? 'Open this link in your VR headset\'s browser to play.' : 'VR only works on an https:// link.';
+  } else if (!ready.model || ready.xr === null) {
+    bar.style.width = (ready.model || ready.xr ? 65 : 25) + '%'; s.textContent = 'Loading…';
+  } else {
+    bar.style.width = '100%'; s.textContent = 'Tap anywhere to play'; s.className = 'ready';
+  }
+}
 function begin(m) {
-  myName = $('nm').value.trim().slice(0, 12) || myName;
-  roomName = ($('rm').value.trim().replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'woods').toLowerCase();
-  $('rm').value = roomName;
-  try { localStorage.setItem('cc_name', myName); localStorage.setItem('cc_color', myColor); } catch(e) {}
-  try { history.replaceState(null, '', '#' + roomName); } catch(e) {}
   myArms.forEach(a => a.mat.emissive.set(myColor));
   mode = m;
   respawn();
-  if (!room) connect(roomName);
-  else sendProf && sendProf({ n: myName, c: myColor });
+  if (!room) {
+    roomName = startRoom; store('cc_room', roomName);
+    try { history.replaceState(null, '', '#' + roomName); } catch(e) {}
+    connect(roomName.toLowerCase());
+  }
   refreshBoard();
 }
-$('vr').onclick = async () => {
+async function startSession(session) {
+  inSession = true;
+  begin('vr');
+  try { renderer.xr.setFoveation(1); } catch(e) {}
+  await renderer.xr.setSession(session);
+  camera.rotation.set(0, 0, 0);
+  $('splash').classList.add('gone');
+  session.addEventListener('end', () => { mode = null; inSession = false; $('splash').classList.remove('gone'); splashUpdate(); });
+  if (micWanted && !micStream) enableMic();   // voice chat is on from the start; the first time, the headset asks to allow the mic
+}
+async function enterVR() {
+  if (entering || inSession || ready.xr !== true) return;
+  entering = true;
   startAudio();
-  if (micWanted && !micStream) enableMic();   // permission was given before, so this won't prompt
   try {
     const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
-    begin('vr');
-    try { renderer.xr.setFoveation(1); } catch(e) {}
-    await renderer.xr.setSession(session);
-    camera.rotation.set(0, 0, 0);
-    session.addEventListener('end', () => { mode = null; $('menu').style.display = 'grid'; });
-    $('menu').style.display = 'none';
-  } catch (e) { setStatus('Could not start VR: ' + (e.message || e)); }
-};
-if (navigator.xr && navigator.xr.isSessionSupported) {
-  navigator.xr.isSessionSupported('immersive-vr').then(ok => {
-    $('vr').disabled = !ok; $('vr').textContent = ok ? 'Enter VR' : 'VR headset required';
-    if (!ok) setStatus('No VR headset found. Open this page in your headset\'s browser (e.g. Quest Browser).');
-  }).catch(() => { $('vr').textContent = 'VR headset required'; });
-} else {
-  $('vr').textContent = 'VR headset required';
-  setStatus(window.isSecureContext ? 'No VR headset found. Open this page in your headset\'s browser (e.g. Quest Browser).' : 'VR only works on an https:// link.');
+    await startSession(session);
+  } catch (e) { $('status').textContent = 'Could not start VR: ' + (e.message || e); }
+  entering = false;
 }
+$('splash').addEventListener('click', enterVR);
+$('splash').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterVR(); } });
+// arriving from another VR page: the browser may let us go straight in with no tap
+navigator.xr?.addEventListener?.('sessiongranted', () => {
+  if (inSession) return;
+  navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] }).then(startSession).catch(() => {});
+});
+if (navigator.xr?.isSessionSupported) {
+  navigator.xr.isSessionSupported('immersive-vr').then(ok => { ready.xr = !!ok; splashUpdate(); }).catch(() => { ready.xr = false; splashUpdate(); });
+} else { ready.xr = false; }
+splashUpdate();
+pcDraw();
 
-// idle camera for the menu backdrop
+// idle camera behind the loading screen
 camera.position.set(0, 1.6, 0);
 rig.position.set(0, 3, 9);
 
@@ -1136,7 +1337,7 @@ const clock = new THREE.Clock();
 let pickTimer = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1/30);
-  if (mode === 'vr') { stepVR(dt); snapTurn(); }
+  if (mode === 'vr') { stepVR(dt); turnTick(dt); }
   else { rig.rotation.y += dt*0.05; }
   if (mode && rig.position.y < -10) respawn();
   for (const h of hands) { h.mesh.position.copy(h.last); h.mesh.visible = !!mode; }
@@ -1147,6 +1348,7 @@ renderer.setAnimationLoop(() => {
   }
   netTick(dt);
   cheekTick(dt);
+  pcTick(dt);
   voiceTick();
   if (msgUntil && performance.now() > msgUntil) { msgUntil = 0; camera.remove(msg); msg = null; }
   eyesTick(dt, clock.elapsedTime);
