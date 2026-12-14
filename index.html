@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b57';   // bump on every upload: players on older copies get updated
+const BUILD = 'b58';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -2629,14 +2629,14 @@ function wardTick(dt) {
 
 // ---------- the mirror, on the back wall: a real reflection of the shop and everyone in it, you included ----------
 const MIR = { x: -6.1, y: 1.35, z: -29.975, w: 1.7, h: 2.3 };
-const mirGlass = new Reflector(new THREE.PlaneGeometry(MIR.w, MIR.h), { textureWidth: 560, textureHeight: 760, color: 0xc4c8d0, clipBias: 0.003 });
+const mirGlass = new Reflector(new THREE.PlaneGeometry(MIR.w, MIR.h), { textureWidth: 384, textureHeight: 520, color: 0xc4c8d0, clipBias: 0.003 });
 mirGlass.position.set(MIR.x, MIR.y, MIR.z); scene.add(mirGlass);
 { const gold = shiny('#b08a3a', '#ffe9a8', 60, '#201400');
   for (const [w, h, dx, dy] of [[MIR.w + 0.16, 0.08, 0, MIR.h/2 + 0.04], [MIR.w + 0.16, 0.08, 0, -MIR.h/2 - 0.04], [0.08, MIR.h, MIR.w/2 + 0.04, 0], [0.08, MIR.h, -MIR.w/2 - 0.04, 0]]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), gold); b.position.set(MIR.x + dx, MIR.y + dy, MIR.z + 0.01); scene.add(b);
   } }
 // you can't see your own body, but the mirror can: a copy of you, shown only while the reflection is being drawn
-const MIRROR = { av: null, key: '', near: false };
+const MIRROR = { av: null, key: '', near: false, frame: 0, drawn: -1 };
 function mirAvatar() {   // rebuilt whenever what you look like changes
   const key = myColor + '|' + myHat + '|' + myFace + '|' + (ready.model ? 1 : 0);
   if (MIRROR.key === key) return;
@@ -2645,7 +2645,10 @@ function mirAvatar() {   // rebuilt whenever what you look like changes
 }
 const mirDraw = mirGlass.onBeforeRender;
 mirGlass.onBeforeRender = function (...a) {
-  if (!MIRROR.near) return;   // too far away to make out: it keeps its last picture
+  // It's drawn at most once a frame (not once per eye), and only every other frame: in a headset that's a quarter of the
+  // work. Too far away to make out, it isn't drawn at all and keeps its last picture.
+  if (!MIRROR.near || MIRROR.drawn === MIRROR.frame || (MIRROR.frame & 1)) return;
+  MIRROR.drawn = MIRROR.frame;
   const av = MIRROR.av, cv = camera.visible;
   if (av && !meMonster) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
   try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; }
@@ -2653,7 +2656,8 @@ mirGlass.onBeforeRender = function (...a) {
 const mirE = new THREE.Euler(), mirQ = new THREE.Quaternion();
 function mirrorTick(dt) {
   headWorld(tA);
-  MIRROR.near = !!mode && tA.distanceTo(mirGlass.position) < 9 && tA.z > MIR.z;
+  MIRROR.frame++;
+  MIRROR.near = !!mode && tA.distanceTo(mirGlass.position) < 6.5 && tA.z > MIR.z;
   if (!MIRROR.near) return;
   mirAvatar();
   const av = MIRROR.av; av.position.copy(tA);
@@ -2783,7 +2787,8 @@ function mutBoardTick(now) {
 const LURK_SIGHT = 15, LURK_FOV = Math.cos(65*Math.PI/180), LURK_HEAR = 4, WALK = 1.3, RUN = 4.4, LURK_R = 0.45, LS = 2.1;
 const LK = { pos: new V3(0, 0, 14), yaw: Math.PI, st: 'wander', tgt: null, last: new V3(), lostT: 0, lookT: 0, path: [], pathT: 0,
   goal: null, idleT: 0, kill: null, walk: 0, speed: 0, net: new V3(0, 0, 14), netYaw: Math.PI, stuckT: 0, sendT: 0,
-  vel: new V3(), track: new Map(), lastV: new V3(), hunger: 0.3, lunge: 0, lungeCool: 0, stumble: 0, searchLeft: 0, searchAt: null };
+  vel: new V3(), track: new Map(), lastV: new V3(), hunger: 0.3, lunge: 0, lungeCool: 0, stumble: 0, searchLeft: 0, searchAt: null,
+  wind: 0, lungeDir: new V3(), aimYaw: null, seen: false, cue: 0 };
 const deadUntil = new Map();
 let dead = null;   // set while you're being eaten
 // what it looks like: the gorilla body, scorched and spiked, twice as big, knuckle-walking on long clawed arms
@@ -3028,6 +3033,7 @@ function lurkBrain(dt) {
       if (!losClear(lkEye, pl.head)) continue;
       if (d < bd) { bd = d; best = pl; }
     }
+    LK.seen = !!best;
     if (best) {
       if (LK.st !== 'chase' || LK.tgt !== best.id) { LK.st = 'chase'; LK.tgt = best.id; LK.pathT = 0; }
       LK.last.copy(best.head); LK.lostT = 0;
@@ -3055,11 +3061,15 @@ function lurkBrain(dt) {
       LK.st = 'wait'; LK.tgt = null; LK.idleT = 7 + Math.random()*6;
       const n = nearestNode(LK.last); LK.goal = n >= 0 ? NODES[n].p.clone() : null; LK.lookAt = undefined; LK.pathT = 0;
     } else {
-      // it runs at where you're GOING, not where you are: cut back the other way and it overshoots
-      const d = Math.hypot(pl.head.x - LK.pos.x, pl.head.z - LK.pos.z), aim = leadOf(pl, clamp(d/RUN, 0.15, 0.9));
+      // While it can see you it runs at where you're GOING (a little ahead of you): cut back the other way and it
+      // overshoots. Once you're out of sight it can only run to where it last saw you.
+      const d = Math.hypot(pl.head.x - LK.pos.x, pl.head.z - LK.pos.z);
+      const aim = LK.seen ? leadOf(pl, clamp(d/RUN, 0.1, 0.45)) : LK.last;
       goal = new V3(aim.x, groundAt(aim.x, aim.z, pl.head.y - 0.5), aim.z); speed = RUN*(1 + 0.12*LK.hunger);
       if (LK.stuckT > 5) { LK.st = 'idle'; LK.idleT = 2; LK.tgt = null; LK.stuckT = 0; }   // can't reach them: lose interest for a moment
-      if (d < 1.3 && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.4) { LK.vel.set(0, 0, 0); LK.lunge = 0; startKill(pl.id, pl.head); return; }
+      // it only gets you if its lunge lands, or if it actually runs into you (not while it's still getting up from a miss)
+      const reachK = LK.lunge ? 1.15 : now < LK.stumble ? 0 : 0.8;
+      if (d < reachK && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.4) { LK.vel.set(0, 0, 0); LK.lunge = 0; LK.wind = 0; startKill(pl.id, pl.head); return; }
     }
   } else if (LK.st === 'wait') {
     goal = LK.goal; speed = WALK*1.5;
@@ -3090,26 +3100,39 @@ function lurkBrain(dt) {
     }
     goal = LK.goal; speed = WALK*(1 + 0.45*LK.hunger);
   }
-  // the pounce: up close it commits to a leap at where it thinks you'll be. Sidestep at the last moment and it sails past,
-  // stumbles, and has to turn round
-  if (LK.st === 'chase' && !LK.lunge && now > LK.lungeCool && goal) {
+  // The pounce, in three beats you can read:
+  //  1. WIND-UP (0.3 s): it shrieks and digs in. Where it's going to leap is decided right now, at where it thinks you'll be.
+  //  2. LUNGE (0.45 s): it flies that way and can't steer. Sidestep during the wind-up and it sails straight past.
+  //  3. MISS: it crashes down and needs a second to get up and turn round. That's your window to get away.
+  if (LK.st === 'chase' && !LK.lunge && !LK.wind && now > LK.lungeCool && now > LK.stumble && goal && LK.seen) {
     const pl = list.find(q => q.id === LK.tgt);
     if (pl) {
       const fd = Math.hypot(pl.head.x - LK.pos.x, pl.head.z - LK.pos.z);
-      if (fd < 3.4 && fd > 1.2 && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.5) {
-        const aim = leadOf(pl, 0.35);
-        tA.set(aim.x - LK.pos.x, 0, aim.z - LK.pos.z).normalize();
-        LK.yaw = Math.atan2(-tA.x, -tA.z); LK.vel.set(tA.x*LUNGE_V, 0, tA.z*LUNGE_V);
-        LK.lunge = now + 520; LK.lungeCool = now + 2400;
+      const face = Math.cos(Math.atan2(-(pl.head.x - LK.pos.x), -(pl.head.z - LK.pos.z)) - LK.yaw);
+      if (fd < 3.3 && fd > 1.4 && face > 0.8 && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.5 && losClear(lkEye.copy(LK.pos).setY(LK.pos.y + 1.2), pl.head)) {
+        const aim = leadOf(pl, 0.55);
+        LK.lungeDir.set(aim.x - LK.pos.x, 0, aim.z - LK.pos.z).normalize();
+        LK.wind = now + 300; LK.cue = 1; lkCue(1);
       }
     }
   }
-  if (LK.lunge && now > LK.lunge) { LK.lunge = 0; LK.stumble = now + 750; LK.vel.multiplyScalar(0.35); }
+  if (LK.wind) {
+    LK.vel.multiplyScalar(Math.exp(-5*dt));   // digs its feet in
+    const want = Math.atan2(-LK.lungeDir.x, -LK.lungeDir.z);
+    LK.yaw += clamp(Math.atan2(Math.sin(want - LK.yaw), Math.cos(want - LK.yaw)), -dt*6, dt*6);
+    if (now > LK.wind) {
+      LK.wind = 0; LK.yaw = want; LK.aimYaw = want;
+      LK.vel.set(LK.lungeDir.x*LUNGE_V, 0, LK.lungeDir.z*LUNGE_V);
+      LK.lunge = now + 450; LK.lungeCool = now + 2600; LK.cue = 2;
+    }
+  }
+  if (LK.lunge && now > LK.lunge) { LK.lunge = 0; LK.stumble = now + 1100; LK.vel.multiplyScalar(0.3); LK.cue = 3; lkCue(3); }
+  if (LK.cue === 3 && now > LK.stumble) LK.cue = 0;
   if (!goal && !LK.lunge) { LK.vel.multiplyScalar(Math.exp(-6*dt)); goal = null; }
   // Chasing, it re-plans often (its target moves). Otherwise it plans once and follows that, instead of re-planning from
   // the nearest waypoint every half second, which kept turning it back to a waypoint it had just walked past.
   let dy = 0, target = 0;
-  if (goal && !LK.lunge) {
+  if (goal && !LK.lunge && !LK.wind) {
     if (now > LK.pathT) {
       LK.pathT = now + (LK.st === 'chase' ? 600 : 5000); LK.path = planPath(LK.pos, goal);
       while (LK.path.length > 1 && walkClear(LK.pos, LK.path[1])) LK.path.shift();   // skip waypoints it can already cut past
@@ -3122,29 +3145,50 @@ function lurkBrain(dt) {
     if (d > 0.05) {
       // It turns like something heavy: the faster it's going, the wider it has to swing. It runs the way it FACES,
       // and builds speed up and bleeds it off over a moment, so a sharp cut to the side makes it overshoot.
+      // It reacts a beat late (where it wants to go catches up over about a fifth of a second), and the faster it's
+      // sprinting the slower it can turn: about 3.4 rad/s standing, 1.2 flat out. Getting up from a miss, barely at all.
       const want = Math.atan2(-tA.x, -tA.z);
-      dy = Math.atan2(Math.sin(want - LK.yaw), Math.cos(want - LK.yaw));
-      const spd = Math.hypot(LK.vel.x, LK.vel.z), rate = (LK.st === 'chase' ? 3.2 : 2.4)*(1.25 - 0.55*clamp(spd/RUN, 0, 1));
+      if (LK.aimYaw === null) LK.aimYaw = want;
+      LK.aimYaw += Math.atan2(Math.sin(want - LK.aimYaw), Math.cos(want - LK.aimYaw))*(1 - Math.exp(-dt/0.2));
+      dy = Math.atan2(Math.sin(LK.aimYaw - LK.yaw), Math.cos(LK.aimYaw - LK.yaw));
+      const spd = Math.hypot(LK.vel.x, LK.vel.z), sk = clamp(spd/RUN, 0, 1);
+      const rate = (now < LK.stumble ? 0.9 : LK.st === 'chase' ? 3.4 - 2.2*sk : 2.4*(1.25 - 0.55*sk));
       LK.yaw += clamp(dy, -dt*rate, dt*rate);
       const align = Math.max(0, Math.cos(dy));
-      target = speed*(0.2 + 0.8*align*align)*(now < LK.stumble ? 0.25 : 1);
+      target = speed*(0.2 + 0.8*align*align)*(now < LK.stumble ? 0.15 : 1);
       if (LK.st !== 'chase' && d < 0.5) target = 0;
     }
   }
-  if (!LK.lunge) {
-    const fx = -Math.sin(LK.yaw), fz = -Math.cos(LK.yaw), acc = (LK.st === 'chase' ? 6.5 : 3)*dt;
-    const ax = fx*target - LK.vel.x, az = fz*target - LK.vel.z, al = Math.hypot(ax, az);
-    if (al > acc) { LK.vel.x += ax/al*acc; LK.vel.z += az/al*acc; } else LK.vel.set(fx*target, 0, fz*target);
+  if (!LK.lunge && !LK.wind) {
+    // Momentum. Forward, it builds speed gradually (about 2 s from standing to flat out, quickest at first) and brakes
+    // harder than it speeds up. Sideways it slides: the grip only takes the sideways speed off over a moment, so when you
+    // cut away its momentum carries it on past you, wide of the turn.
+    const fx = -Math.sin(LK.yaw), fz = -Math.cos(LK.yaw), rx = -fz, rz = fx;
+    let f = LK.vel.x*fx + LK.vel.z*fz, l = LK.vel.x*rx + LK.vel.z*rz;
+    const chase = LK.st === 'chase', top = Math.max(RUN, 0.01);
+    if (target > f) f = Math.min(target, f + (chase ? 3.4*(1 - 0.5*clamp(f/top, 0, 1)) : 2.5)*dt);
+    else f = Math.max(target, f - (chase ? 5 : 4)*dt);
+    l *= Math.exp(-(chase ? 2.2 + 3*(1 - clamp(Math.abs(f)/top, 0, 1)) : 6)*dt);
+    LK.vel.set(fx*f + rx*l, 0, fz*f + rz*l);
   }
   const bx = LK.pos.x, bz = LK.pos.z, want = Math.hypot(LK.vel.x, LK.vel.z)*dt;
   lurkMove(LK.vel.x*dt, LK.vel.z*dt, dt);
   const moved = Math.hypot(LK.pos.x - bx, LK.pos.z - bz);
-  if (want > 1e-4 && moved < want*0.5) { LK.vel.multiplyScalar(0.5); if (LK.lunge) { LK.lunge = 0; LK.stumble = now + 900; } }   // slammed into something
+  if (want > 1e-4 && moved < want*0.5) { LK.vel.multiplyScalar(0.5); if (LK.lunge) { LK.lunge = 0; LK.stumble = now + 1300; LK.cue = 3; lkCue(3); } }   // slammed into something (lure it into a pillar)
   LK.speed = dt > 1e-4 ? moved/dt : 0;
   LK.stuckT = goal && target > 0.3 && moved < target*dt*0.3 ? LK.stuckT + dt : (goal ? 0 : LK.stuckT);
 }
 // where a player will be in a moment, judging by how they're moving: it aims there, so changing direction throws it off
 const LUNGE_V = 8.5;
+let lkCueWas = 0;
+function lkCue(c) {
+  if (c === lkCueWas) return; lkCueWas = c;
+  if (!ac || !mode || (c !== 1 && c !== 3)) return;
+  const d = LK.pos.distanceTo(eyeH), v = near(d, 28); if (v < 0.01) return;
+  const t = ac.currentTime;
+  if (c === 1) { tone('sawtooth', 160, 620, t, 0.3, 0.32*v, 1600); tone('square', 90, 240, t, 0.3, 0.12*v, 700); }   // the shriek before the leap
+  else { tone('sine', 85, 35, t, 0.35, 0.5*v); tone('sawtooth', 120, 60, t, 0.25, 0.12*v, 500); }                  // the thud of a miss
+}
 function leadOf(pl, secs) {
   const r = LK.track.get(pl.id);
   const out = new V3().copy(pl.head);
@@ -3212,7 +3256,7 @@ function startKill(id, head) {
 }
 function beginKill(id, head) {
   LK.kill = { v: id, t0: performance.now(), vpos: new V3(head.x, head.y, head.z), bit: 0, chew: 0 };
-  LK.st = 'kill'; LK.tgt = null; LK.speed = 0; LK.vel.set(0, 0, 0); LK.lunge = 0; LK.hunger = 0;
+  LK.st = 'kill'; LK.tgt = null; LK.speed = 0; LK.vel.set(0, 0, 0); LK.lunge = 0; LK.wind = 0; LK.cue = 0; LK.hunger = 0;
   deadUntil.set(id, performance.now() + 11000);
   tA.copy(LK.pos); headWorld(tB);
   const d = tA.distanceTo(tB);
@@ -3288,7 +3332,7 @@ function lurkTick(dt) {
   if (room === null || isLeader()) {
     lurkBrain(dt);
     LK.sendT -= dt;
-    if (LK.sendT <= 0 && sendLurk && peers.size) { LK.sendT = 0.1; sendLurk({ p: [r3(LK.pos.x), r3(LK.pos.y), r3(LK.pos.z), r3(LK.yaw), r3(LK.speed)], s: LK.st, g: LK.tgt }); }
+    if (LK.sendT <= 0 && sendLurk && peers.size) { LK.sendT = 0.1; sendLurk({ p: [r3(LK.pos.x), r3(LK.pos.y), r3(LK.pos.z), r3(LK.yaw), r3(LK.speed)], s: LK.st, g: LK.tgt, w: LK.cue }); }
     LK.net.copy(LK.pos); LK.netYaw = LK.yaw;
   } else {
     const k = 1 - Math.exp(-8*dt);
@@ -3395,7 +3439,7 @@ function deathFade(dt) {
 }
 function resetLurker() {
   LK.pos.set(0, 0, 14); LK.net.copy(LK.pos); LK.yaw = LK.netYaw = Math.PI; LK.st = 'wander'; LK.tgt = null; LK.goal = null; LK.kill = null; LK.path = [];
-  LK.vel.set(0, 0, 0); LK.lunge = 0; LK.stumble = 0; LK.track.clear(); LK.hunger = 0.3;
+  LK.vel.set(0, 0, 0); LK.lunge = 0; LK.stumble = 0; LK.wind = 0; LK.cue = 0; LK.aimYaw = null; LK.track.clear(); LK.hunger = 0.3;
   deadUntil.clear();
 }
 
@@ -4747,7 +4791,7 @@ async function connect(roomName) {
     getLurk(d => {
       if (!d || !Array.isArray(d.p) || d.p.length < 5 || !d.p.every(Number.isFinite)) return;
       LK.net.set(d.p[0], d.p[1], d.p[2]); LK.netYaw = d.p[3];
-      if (!LK.kill) { LK.speed = d.p[4]; LK.st = String(d.s || 'wander'); LK.tgt = typeof d.g === 'string' ? d.g : null; }
+      if (!LK.kill) { LK.speed = d.p[4]; LK.st = String(d.s || 'wander'); LK.tgt = typeof d.g === 'string' ? d.g : null; lkCue(d.w === 1 || d.w === 2 || d.w === 3 ? d.w : 0); }
     });
     let getBem; [sendBem, getBem] = action('bem'); getBem((d, id) => onBem(d, id));
     let getRip; [sendRip, getRip] = action('rip'); getRip((d, id) => onRip(d, id));
