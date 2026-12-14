@@ -1783,7 +1783,22 @@ for (const m of lkHands) { m.userData.claws.visible = true; m.scale.setScalar(LS
 // Its body: the "Spider" model by Mutant on Sketchfab (CC-BY), loaded from spider.glb, with its own crawl animation.
 // Until it loads (or if it fails) the Lurker keeps the gorilla body above. Its clawed arms only come out for a kill.
 const SPIDER_K = 2.3;   // model units -> metres: about 2.2 m tall and 2.5 m across
-let lkSpider = null, lkMix = null;
+let lkSpider = null, lkMix = null, lkModel = null;
+// where its mouth is when it stands normally: metres above its feet, and in front of them
+const SPIDER_MOUTH_H = 1.8, SPIDER_MOUTH_F = 1.15;
+const spV = new V3();
+// pose the spider so its mouth lands on a point: pitch its whole body forward/back about its feet, and lunge in or out
+function spiderReach(target) {
+  const fx = -Math.sin(LK.yaw), fz = -Math.cos(LK.yaw);
+  const dx = target.x - LK.pos.x, dz = target.z - LK.pos.z;
+  const f = dx*fx + dz*fz, h = target.y - LK.pos.y;
+  const r0 = Math.hypot(SPIDER_MOUTH_F, SPIDER_MOUTH_H), a0 = Math.atan2(SPIDER_MOUTH_F, SPIDER_MOUTH_H);
+  const r = Math.hypot(f, h), a = Math.atan2(f, h);
+  const lunge = clamp(r - r0, -0.6, 1.0);
+  lkSpider.rotation.order = 'YXZ'; lkSpider.rotation.y = LK.yaw;
+  lkSpider.rotation.x = -clamp(a - a0, -0.7, 0.9);
+  lkSpider.position.set(LK.pos.x + Math.sin(a)*lunge*fx, LK.pos.y + Math.max(0, Math.cos(a)*lunge), LK.pos.z + Math.sin(a)*lunge*fz);
+}
 new GLTFLoader().load('spider.glb', gl => {
   const g = new THREE.Group(), m = gl.scene;
   m.traverse(o => {
@@ -2022,7 +2037,9 @@ function lurkBrain(dt) {
   LK.stuckT = moved < step*0.3 ? LK.stuckT + dt : 0;
 }
 const tA2 = new V3(), tA3 = new V3(), tA4 = new V3(), tA5 = new V3();
-const lkHang = out => out.set(LK.pos.x - Math.sin(LK.yaw)*0.95, LK.pos.y + 1.7, LK.pos.z - Math.cos(LK.yaw)*0.95);   // where its victim dangles
+const kS1 = new V3(), kS2 = new V3(), kS3 = new V3(), kS4 = new V3();   // the spider's kill
+// where its victim dangles: the spider holds you further out, pinned in front of its face
+const lkHang = out => { const d = lkSpider ? 2.0 : 0.95; return out.set(LK.pos.x - Math.sin(LK.yaw)*d, LK.pos.y + (lkSpider ? 1.85 : 1.7), LK.pos.z - Math.cos(LK.yaw)*d); };
 function startKill(id, head) {
   beginKill(id, head);
   sendEat?.({ v: id, x: head.x, y: head.y, z: head.z });
@@ -2082,14 +2099,14 @@ let lkGrowlNext = 0, lkSmoke = 0, chasedMe = false;
 function lurkTick(dt) {
   const now = performance.now();
   const paused = monsterOn();
-  const limbs = !paused && (!lkSpider || !!LK.kill);
+  const limbs = !paused && !lkSpider;   // the spider kills with its jaws: the old body's arms stay hidden
   lkAv.visible = !paused && !lkSpider; for (const a of lkArms) a.upper.visible = a.fore.visible = limbs; for (const m of lkHands) m.visible = limbs;
   if (lkSpider) {
     lkSpider.visible = !paused;
     lkSpider.position.copy(LK.pos); lkSpider.rotation.y = LK.yaw;
-    lkSpider.rotation.x = LK.kill ? -0.18 : 0;   // rears up to grab you
-    // legs scuttle faster the faster it moves; standing still it just twitches
-    if (lkMix) lkMix.update(dt*(LK.kill ? 0.1 : LK.speed > 0.2 ? 0.5 + LK.speed*0.45 : 0.15));
+    lkSpider.rotation.x = 0;   // (during a kill, the kill below poses it)
+    // legs scuttle faster the faster it moves; standing still it just twitches; mid-kill its legs scrabble and clench
+    if (lkMix) lkMix.update(dt*(LK.kill ? 0.6 : LK.speed > 0.2 ? 0.5 + LK.speed*0.45 : 0.15));
   }
   if (paused) { LK.kill = null; guts.visible = false; playerMonsterTick(dt); deathFade(dt); return; }
   if (room === null || isLeader()) {
@@ -2149,6 +2166,20 @@ function lurkTick(dt) {
     else if (k < 3.2) R.lerpVectors(chest, show, ease((k - 2.4)/0.8));                               // pulls it out
     else if (k < 5.4) R.copy(show).add(tA5.set(Math.sin(k*40)*0.004*(k > 4.6 ? 4 : 1), 0.05*ease((k - 3.2)/0.6), 0));   // holds it up for you to see, then squeezes
     else R.lerpVectors(show, rest1, ease((k - 5.4)/0.8));
+    if (lkSpider) {
+      // the spider does it with its jaws: R is where its mouth goes, and its whole body bends and lunges to put it there
+      const mRest = kS1.set(LK.pos.x + fwdX*SPIDER_MOUTH_F, LK.pos.y + SPIDER_MOUTH_H, LK.pos.z + fwdZ*SPIDER_MOUTH_F);
+      const coil = kS2.set(LK.pos.x + fwdX*0.75, LK.pos.y + 2.3, LK.pos.z + fwdZ*0.75);         // rears back, shaking
+      const face = kS3.set(V.x - fwdX*0.55, V.y - 0.1, V.z - fwdZ*0.55);                         // right in front of your face
+      const shake = (a, b) => tA5.set(rX*a, b, rZ*a);
+      if (k < 1.2) R.lerpVectors(mRest, coil, ease(k/1.0)).add(shake(Math.sin(k*47)*0.02, Math.sin(k*61)*0.01));
+      else if (k < 1.4) R.lerpVectors(coil, chest, ease((k - 1.2)/0.2));                       // strikes into your chest
+      else if (k < 2.4) R.copy(chest).add(shake(Math.sin(k*26)*0.09, Math.sin(k*19)*0.04)).addScaledVector(kS4.set(fwdX, 0, fwdZ), 0.06);   // thrashes, burrowing in
+      else if (k < 3.2) R.lerpVectors(chest, face, ease((k - 2.4)/0.8));                       // rips back out with your heart in its jaws
+      else if (k < 5.4) R.copy(face).add(shake(Math.sin(k*40)*(k > 4.6 ? 0.035 : 0.004), 0.04*ease((k - 3.2)/0.6) - (k > 4.6 && k < 5.1 ? 0.06*Math.abs(Math.sin(k*28)) : 0)));   // shows you, then chomps
+      else R.lerpVectors(face, mRest, ease((k - 5.4)/0.8));
+      spiderReach(R);
+    }
     if (k > 1.38 && !K.bit) {                                                                         // impact
       K.bit = 1;
       spray(chest, tA5.set(-fwdX, 0.3, -fwdZ), 60, 2.4, 0.8);
@@ -2159,7 +2190,9 @@ function lurkTick(dt) {
     if (k > 1.4 && k < 6 && Math.random() < 0.4) drip(chest, 1);                                     // the hole keeps bleeding
     if (k > 2.4 && !K.heart) {                                                                        // out it comes
       const at = new V3();   // held up in its fingertips, toward your face, not buried in its palm
-      K.heart = spawnHeart(R, () => LK.kill === K ? at.set(lkHands[1].position.x - Math.sin(LK.yaw)*0.16, lkHands[1].position.y + 0.15, lkHands[1].position.z - Math.cos(LK.yaw)*0.16) : null);
+      K.heart = spawnHeart(R, () => LK.kill !== K ? null
+        : lkSpider ? at.set(lkHands[1].position.x - Math.sin(LK.yaw)*0.1, lkHands[1].position.y - 0.04, lkHands[1].position.z - Math.cos(LK.yaw)*0.1)   // in the spider's jaws
+        : at.set(lkHands[1].position.x - Math.sin(LK.yaw)*0.16, lkHands[1].position.y + 0.15, lkHands[1].position.z - Math.cos(LK.yaw)*0.16));
       K.heart.g.scale.setScalar(1.8);
       const d = chest.distanceTo(eyeH); squelch(0.7*near(d, 20) + (K.v === selfId ? 0.3 : 0)); tear(0.5*near(d, 20) + (K.v === selfId ? 0.3 : 0));
     }
@@ -4562,6 +4595,23 @@ const clock = new THREE.Clock();
 let pickTimer = 0, wasSafe = true;
 // If anything in a frame ever throws, keep the game running (and still draw the frame) instead of freezing,
 // and say what went wrong once, so it can be reported
+// Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
+// minutes, look at the live page; if it's newer, reload now (or, in VR, say so and reload the moment they leave VR)
+const BUILD = 'b39';
+let updateReady = false;
+async function checkUpdate() {
+  if (updateReady || document.hidden || location.protocol === 'file:') return;
+  try {
+    const t = await (await fetch(location.pathname + '?u=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const BUILD = '([^']+)'/);
+    if (!m || m[1] === BUILD) return;
+    updateReady = true;
+    if (renderer.xr.isPresenting) flash('A NEW VERSION IS OUT! Take off your headset or leave VR to update.', 'rgba(20,90,40,.94)');
+    else location.reload();
+  } catch (e) {}
+}
+setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 120000);
+renderer.xr.addEventListener('sessionend', () => { if (updateReady) location.reload(); });
 let frameErrs = 0;
 { const sal = renderer.setAnimationLoop.bind(renderer);
   renderer.setAnimationLoop = cb => sal(cb && ((t, f) => { try { cb(t, f); } catch (e) {
