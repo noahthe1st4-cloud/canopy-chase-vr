@@ -857,8 +857,8 @@ for (const i of [0, 1]) {
   c.addEventListener('disconnected', () => { for (const h of hands) if (h.ctrl === c) { h.ctrl = null; h.gp = null; } });
   // the grip pose: how the controller sits in your hand. Your fists turn with it (your wrists)
   const gr = renderer.xr.getControllerGrip(i); rig.add(gr);
-  gr.addEventListener('connected', e => { hands[e.data.handedness === 'left' ? 0 : 1].grip = gr; });
-  gr.addEventListener('disconnected', () => { for (const h of hands) if (h.grip === gr) h.grip = null; });
+  gr.addEventListener('connected', e => { hands[e.data.handedness === 'left' ? 0 : 1].gripSpace = gr; });
+  gr.addEventListener('disconnected', () => { for (const h of hands) if (h.gripSpace === gr) h.gripSpace = null; });
 }
 const vel = new V3();
 const velHist = Array.from({ length: VEL_HIST }, () => new V3());
@@ -4560,6 +4560,14 @@ function lootTick(dt) {
 const wristYaw = new THREE.Quaternion(), wrV = [new V3(), new V3()];
 const clock = new THREE.Clock();
 let pickTimer = 0, wasSafe = true;
+// If anything in a frame ever throws, keep the game running (and still draw the frame) instead of freezing,
+// and say what went wrong once, so it can be reported
+let frameErrs = 0;
+{ const sal = renderer.setAnimationLoop.bind(renderer);
+  renderer.setAnimationLoop = cb => sal(cb && ((t, f) => { try { cb(t, f); } catch (e) {
+    if (frameErrs++ < 3) { console.error('Frame error', e); try { flash('GAME ERROR: ' + String(e?.message || e).slice(0, 60), 'rgba(90,0,0,.9)'); } catch (_) {} }
+    try { renderer.render(scene, camera); } catch (_) {}
+  } })); }
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1/30);
   if (mode === 'vr' && !dead) { stepVR(dt); turnTick(dt); }
@@ -4574,7 +4582,7 @@ renderer.setAnimationLoop(() => {
   camera.getWorldDirection(tB); wristYaw.setFromAxisAngle(Y_UP, Math.atan2(-tB.x, -tB.z));
   for (const h of hands) {
     h.mesh.position.copy(h.last); h.mesh.visible = !!mode && !armGone(h);
-    if (h.grip && h.ctrl && !h.lost) h.grip.getWorldQuaternion(h.mesh.quaternion);
+    if (h.gripSpace && h.ctrl && !h.lost) h.gripSpace.getWorldQuaternion(h.mesh.quaternion);
     else if (h.ctrl && !h.lost) h.ctrl.getWorldQuaternion(h.mesh.quaternion).multiply(HAND_FWD);
     else h.mesh.quaternion.copy(wristYaw).multiply(HAND_FWD);
     // fingers follow the grip and trigger
