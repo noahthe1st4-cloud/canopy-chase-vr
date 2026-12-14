@@ -68,7 +68,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>.</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -1750,6 +1750,22 @@ const lkArms = [makeArm('#3a0000'), makeArm('#3a0000')];
 for (const a of lkArms) { a.thick = LS*1.3; a.len = LS*1.05; a.mat.color.set('#120808'); }
 const lkHands = [makeHand('#3a0000'), makeHand('#3a0000')];
 for (const m of lkHands) { m.userData.claws.visible = true; m.scale.setScalar(LS*1.2); scene.add(m); }
+// Its body: the "Spider" model by Mutant on Sketchfab (CC-BY), loaded from spider.glb, with its own crawl animation.
+// Until it loads (or if it fails) the Lurker keeps the gorilla body above. Its clawed arms only come out for a kill.
+const SPIDER_K = 2.3;   // model units -> metres: about 2.2 m tall and 2.5 m across
+let lkSpider = null, lkMix = null;
+new GLTFLoader().load('spider.glb', gl => {
+  const g = new THREE.Group(), m = gl.scene;
+  m.traverse(o => {
+    if (o.name.startsWith('Icosphere')) o.visible = false;   // an invisible helper ball in the file
+    if (o.isMesh) { o.frustumCulled = false; const mt = o.material; if (mt.map) { mt.emissiveMap = mt.map; mt.emissive = new THREE.Color('#ff9a9a'); mt.emissiveIntensity = 0.12; } }
+  });
+  // the model faces +Z with its feet 0.44 below its origin: turn it to face -Z and stand it on the floor
+  m.scale.setScalar(SPIDER_K); m.rotation.y = Math.PI; m.position.y = 0.44*SPIDER_K; g.add(m);
+  lkMix = new THREE.AnimationMixer(m);
+  if (gl.animations[0]) lkMix.clipAction(gl.animations[0]).play();
+  scene.add(g); lkSpider = g;
+}, undefined, e => console.warn('Spider model failed to load, keeping the old Lurker', e));
 // what it does to you
 const gutsMat = new THREE.MeshLambertMaterial({ color: '#9a2a34', emissive: '#3a0508', emissiveIntensity: 0.6 });
 const guts = new THREE.Mesh(new THREE.BufferGeometry(), gutsMat); guts.visible = false; guts.frustumCulled = false; scene.add(guts);
@@ -2036,7 +2052,15 @@ let lkGrowlNext = 0, lkSmoke = 0, chasedMe = false;
 function lurkTick(dt) {
   const now = performance.now();
   const paused = monsterOn();
-  lkAv.visible = !paused; for (const a of lkArms) a.upper.visible = a.fore.visible = !paused; for (const m of lkHands) m.visible = !paused;
+  const limbs = !paused && (!lkSpider || !!LK.kill);
+  lkAv.visible = !paused && !lkSpider; for (const a of lkArms) a.upper.visible = a.fore.visible = limbs; for (const m of lkHands) m.visible = limbs;
+  if (lkSpider) {
+    lkSpider.visible = !paused;
+    lkSpider.position.copy(LK.pos); lkSpider.rotation.y = LK.yaw;
+    lkSpider.rotation.x = LK.kill ? -0.18 : 0;   // rears up to grab you
+    // legs scuttle faster the faster it moves; standing still it just twitches
+    if (lkMix) lkMix.update(dt*(LK.kill ? 0.1 : LK.speed > 0.2 ? 0.5 + LK.speed*0.45 : 0.15));
+  }
   if (paused) { LK.kill = null; guts.visible = false; playerMonsterTick(dt); deathFade(dt); return; }
   if (room === null || isLeader()) {
     lurkBrain(dt);
