@@ -72,9 +72,10 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b47';   // bump on every upload: players on older copies get updated
+const BUILD = 'b48';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 {
 const V3 = THREE.Vector3;
 const $ = s => document.getElementById(s);
@@ -152,6 +153,53 @@ for (const [x, y, z, c, i, f] of [[-18, 4.2, -6, '#e8d8b8', 5, 1], [17, 4.2, 9, 
 // ---------- world: an abandoned two-storey mall (the same for every player) ----------
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const R = rng(20261212);
+// Draw many still things as one: meshes that share a material (or, with bySig, materials that look exactly alike) are
+// baked into a single mesh in the frame of `into` (the scene, or a holder that moves them all together). Every separate
+// mesh costs the headset a draw call each frame, and the mall had hundreds of identical little pieces.
+function matSig(m) {
+  const h = c => c ? c.getHexString() : '';
+  return [m.type, h(m.color), h(m.emissive), m.emissiveIntensity, h(m.specular), m.shininess, m.map?.uuid, m.emissiveMap?.uuid, m.transparent, m.opacity,
+          m.blending, m.side, m.vertexColors, m.flatShading, m.depthWrite, m.alphaTest, m.fog, m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile ? m.uuid : ''].join('|');
+}
+function batchStatic(meshes, into = scene, bySig = false) {
+  into.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(into.matrixWorld).invert(), M = new THREE.Matrix4(), groups = new Map();
+  for (const m of meshes) {
+    if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || Array.isArray(m.material) || !m.visible || m.geometry.morphAttributes.position) continue;
+    const k = bySig ? matSig(m.material) : m.material.uuid;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  let saved = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const mat = list[0].material, wantUV = list.some(m => m.geometry.attributes.uv), wantCol = !!mat.vertexColors;
+    const geos = list.map(m => {
+      m.updateWorldMatrix(true, false);
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(a)) g.deleteAttribute(a);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const n = g.attributes.position.count;
+      if (wantUV && !g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n*2), 2));
+      if (!wantUV && g.attributes.uv) g.deleteAttribute('uv');
+      if (wantCol && !g.attributes.color) g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n*3).fill(1), 3));
+      if (!wantCol && g.attributes.color) g.deleteAttribute('color');
+      if (g.attributes.color && g.attributes.color.itemSize !== 3) { const c = g.attributes.color, f = new Float32Array(n*3); for (let i = 0; i < n; i++) { f[i*3] = c.getX(i); f[i*3 + 1] = c.getY(i); f[i*3 + 2] = c.getZ(i); } g.setAttribute('color', new THREE.Float32BufferAttribute(f, 3)); }
+      g.clearGroups();
+      M.multiplyMatrices(inv, m.matrixWorld); g.applyMatrix4(M);
+      if (M.determinant() < 0) for (const a of Object.values(g.attributes)) for (let t = 0; t + 2 < n; t += 3) for (let c = 0; c < a.itemSize; c++) {   // (mirrored: keep the faces facing out)
+        const v = a.array[(t + 1)*a.itemSize + c]; a.array[(t + 1)*a.itemSize + c] = a.array[(t + 2)*a.itemSize + c]; a.array[(t + 2)*a.itemSize + c] = v;
+      }
+      return g;
+    });
+    const merged = mergeGeometries(geos);
+    if (!merged) continue;
+    const big = new THREE.Mesh(merged, mat); big.renderOrder = list[0].renderOrder; into.add(big);
+    for (const m of list) m.parent.remove(m);
+    saved += list.length - 1;
+  }
+  return saved;
+}
 const boxes = [];
 function addBox(cx, cy, cz, sx, sy, sz, type) {
   boxes.push({ min: new V3(cx-sx/2, cy-sy/2, cz-sz/2), max: new V3(cx+sx/2, cy+sy/2, cz+sz/2), c: [cx,cy,cz], s: [sx,sy,sz], type });
@@ -370,6 +418,7 @@ ${S ? `if (uOn > 0.5) {   // the bumps: grout, cracks, flaking paint, rust
   };
   return mat;
 }const TYPE_SURF = { wall: 'plaster', slab: 'brushed', step: 'brushed', column: 'concrete', rail: 'rust', kiosk: 'wood', shelf: 'wood', wood: 'wood', planter: 'wood' };
+const WORLD_FROM = scene.children.length;   // (everything from here to the end of the world is still: merged below)
 const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#d9d2c4', step: '#2a2b2f', kiosk: '#4a3426', glass: '#3c4a55', planter: '#5a4a3a', shelf: '#3e3229', wood: '#5a4030', dark: '#18181b' };
 {
   const geo = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.55, 0.55, 1, 18), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
@@ -427,14 +476,15 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
   const carpets = ['#2c2a33', '#33282a', '#28302b', '#2d2b26', '#302826', '#25292f', '#3a1a2a'];
   OPEN_STORES.forEach(([cx, side], i) => flat(7.2, SD + 0.6, new THREE.MeshLambertMaterial({ color: carpets[i] }), cx, 0.003, side*(MZ + 0.2 + SD/2)));
   const scr = canvasTex(128, 96, (x, w, h) => { x.fillStyle = '#04120a'; x.fillRect(0, 0, w, h); x.fillStyle = '#3cff7a'; x.font = '800 22px "Courier New", monospace'; x.textAlign = 'center'; x.fillText('INSERT', w/2, 40); x.fillText('COIN', w/2, 66); });
-  for (const [x, z, sx] of arcadeScreens) flat(0.6, 0.45, new THREE.MeshBasicMaterial({ map: scr }), x - sx*0.41, 1.45, z, 0, sx > 0 ? -Math.PI/2 : Math.PI/2);
+  const scrMat = new THREE.MeshBasicMaterial({ map: scr });
+  for (const [x, z, sx] of arcadeScreens) flat(0.6, 0.45, scrMat, x - sx*0.41, 1.45, z, 0, sx > 0 ? -Math.PI/2 : Math.PI/2);
   // closed-down storefronts on both floors: dark windows, old signs, some with their shutters down
   const NAMES = ['WAX & WICK', 'PRETZEL PIT', 'SOLE CITY', 'GAME VAULT', 'SOUND SHACK', 'NAIL BAR', 'TINY THREADS', 'BOOK NOOK', 'PET CORNER', 'PHONE FIX', 'CARD SHOP', 'TOY BARN', 'JEANS DEPOT', 'SUNNY OPTICS', 'COMING SOON', 'SPACE AVAILABLE', 'NOW LEASING', 'GIFT HUT'];
   const winMat = new THREE.MeshLambertMaterial({ color: '#07080a', emissive: '#0b0e12', emissiveIntensity: 1 });
   const grille = canvasTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); x.fillStyle = '#9aa0a6'; for (let i = 0; i < 128; i += 16) x.fillRect(0, i, 128, 5); for (let i = 0; i < 128; i += 32) x.fillRect(i, 0, 4, 128); });
   grille.wrapS = grille.wrapT = THREE.RepeatWrapping;
   const grilleMat = new THREE.MeshLambertMaterial({ map: grille, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
-  let n = 0;
+  let n = 0; const signs = [];
   for (const floorY of [0, UP]) for (const side of [-1, 1]) for (const cx of [-26, -17, -8, 0, 8, 17, 26]) {
     if (side < 0 && floorY === 0 && Math.abs(cx) < 6) continue;    // that's the spawn store
     const z = side*(MZ - 0.02), ry = side > 0 ? Math.PI : 0;
@@ -443,15 +493,27 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
     if (open) {   // an open doorway: just the sign, lit a little brighter, with a dim window either side
       name = open[2];
       for (const s of [-1, 1]) flat(0.75, 3, winMat, cx + s*2.4, floorY + 1.7, z, 0, ry);
-      const sign = canvasTex(512, 72, (x, w, h) => { x.fillStyle = '#1d1612'; x.fillRect(0, 0, w, h); x.fillStyle = '#f0dcb0'; x.font = '800 44px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, w/2, h/2 + 2); });
-      flat(4.6, 0.7, new THREE.MeshLambertMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.45 }), cx, floorY + 4.0, z, 0, ry);
+      signs.push([name, true, 4.6, 0.7, cx, floorY + 4.0, z, ry]);
       continue;
     }
     flat(5.6, 3, winMat, cx, floorY + 1.7, z, 0, ry);
-    const sign = canvasTex(512, 72, (x, w, h) => { x.fillStyle = '#2a1d16'; x.fillRect(0, 0, w, h); x.fillStyle = '#d8c7a6'; x.font = '800 44px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, w/2, h/2 + 2); });
-    flat(5.6, 0.8, new THREE.MeshLambertMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.25 }), cx, floorY + 3.75, z, 0, ry);
+    signs.push([name, false, 5.6, 0.8, cx, floorY + 3.75, z, ry]);
     if (R() < 0.4) { const g = flat(5.6, 3, grilleMat.clone(), cx, floorY + 1.7, z + side*-0.05, 0, ry); g.material.map = grille.clone(); g.material.map.repeat.set(5.6, 3); g.material.map.needsUpdate = true; shutterSpots.push({ g, cx, y: floorY, z, ry, side }); }
     else eyeSpots.push(new V3(cx + (R() - 0.5)*3.5, floorY + 1.3 + R()*1.2, z - side*0.15));
+  }
+  // every shop sign is painted onto one tall sheet and drawn together (two draws for all of them, not one each)
+  {
+    const RH = 80, H = RH*signs.length;
+    const atlas = canvasTex(512, H, (x, w) => signs.forEach(([name, open], i) => {
+      x.fillStyle = open ? '#1d1612' : '#2a1d16'; x.fillRect(0, i*RH, w, RH);
+      x.fillStyle = open ? '#f0dcb0' : '#d8c7a6'; x.font = '800 44px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, w/2, i*RH + RH/2 + 2);
+    }));
+    const mats = [0.25, 0.45].map(e => new THREE.MeshLambertMaterial({ map: atlas, emissive: '#ffffff', emissiveMap: atlas, emissiveIntensity: e }));
+    signs.forEach(([, open, w, h, x, y, z, ry], i) => {
+      const uv = flat(w, h, mats[+open], x, y, z, 0, ry).geometry.attributes.uv;
+      const vTop = 1 - (i*RH + 4)/H, vBot = 1 - ((i + 1)*RH - 4)/H;   // (its own strip of the sheet, inset so neighbours never bleed in)
+      for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) > 0.5 ? vTop : vBot);
+    });
   }
   // safe room signs over the gate
   const safeSign = (t, z, ry) => { const tx = canvasTex(512, 96, (x, w, h) => { x.fillStyle = '#05140a'; x.fillRect(0, 0, w, h); x.fillStyle = '#5dff86'; x.font = '800 54px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w/2, h/2 + 3); }); flat(3.6, 0.68, new THREE.MeshBasicMaterial({ map: tx }), 0, 4.15, z, 0, ry); };
@@ -466,6 +528,7 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
   for (const y of [1.18, 1.27]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.152, 0.05, 20), new THREE.MeshLambertMaterial({ color: '#b3121a' })); b.position.set(-6, y, 6); scene.add(b); }
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 20), new THREE.MeshLambertMaterial({ color: '#111' })); base.position.set(-6, 0.06, 6); scene.add(base);
 }
+{ const skip = new Set(shutterSpots.map(S => S.g)); batchStatic(scene.children.slice(WORLD_FROM).filter(o => !skip.has(o))); }   // (the grilles come down when the shutters load)
 
 // ---------- real 3D props: CC0 models from Poly Haven (polyhaven.com), packed small for the headset ----------
 // Each one is placed in the same spot for every player. Where a prop stands in for one of the old boxes, the box
@@ -504,7 +567,8 @@ function placeProps(name, spots, after) {
   // benches: two old wooden benches on each of the bench boxes
   placeProps('painted_wooden_bench', benchBoxes.flatMap((b, i) => [-0.56, 0.56].map(dx => [b.c[0] + dx, b.min.y, b.c[2], i % 2 ? PI : 0, 0.95, 1, 1.15])), () => benchBoxes.forEach(hideBox));
   // a cash register on every shop counter, and on the old counter in the safe store
-  placeProps('cashregister_01', [...counterSpots.map(([x, z, side]) => [x - 0.07, 1, z, side > 0 ? PI : 0]), [3.1, 1, -24.3, PI]]);
+  // (at the end of the counter: the middle is where the stealable loot turns up, and the coins sit 0.8 m either side)
+  placeProps('cashregister_01', [...counterSpots.map(([x, z, side]) => [x + side*1.2 - 0.07, 1, z, side > 0 ? PI : 0]), [3.1, 1, -24.3, PI]]);
   // pulled-down roller shutters over some of the closed shops (in place of the old flat grilles)
   for (const S of shutterSpots) propBox(S.cx, S.y, S.z - S.side*0.15, 5.6, 3.2, 0.3);
   // (the model is two doors, one plain and one covered in graffiti: each shop gets one of them, stretched across its front)
@@ -1830,7 +1894,7 @@ const ACC = (() => {
   const order = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
   const items = [];
   const trim = shiny('#b08a3a', '#ffe9a8', 60, '#201400'), body = shiny('#1c1a22', '#55556a', 30);
-  const topMat = new THREE.MeshBasicMaterial({ color: '#fff2d8' });
+  const topMat = new THREE.MeshBasicMaterial({ color: '#fff2d8' }), btnMat = lam('#d8d8d8'), standParts = [];
   order.forEach((ci, k) => {
     const [x, z, h] = spots[k], onCounter = k === 8;
     if (!onCounter) addBox(x, h/2, z, 0.46, h, 0.46, 'pedestal');
@@ -1838,9 +1902,9 @@ const ACC = (() => {
     const base = onCounter ? 1.0 : 0;
     const ph = onCounter ? 0.32 : h;
     // the stand: dark body, gold trim, a glowing top
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.44, ph, 0.44), body); st.position.set(x, base + ph/2, z); scene.add(st);
-    for (const y of [base + 0.03, base + ph - 0.02]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.04, 0.47), trim); t.position.set(x, y, z); scene.add(t); }
-    const top = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24).rotateX(-Math.PI/2), topMat); top.position.set(x, base + ph + 0.002, z); scene.add(top);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.44, ph, 0.44), body); st.position.set(x, base + ph/2, z); scene.add(st); standParts.push(st);
+    for (const y of [base + 0.03, base + ph - 0.02]) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.47, 0.04, 0.47), trim); t.position.set(x, y, z); scene.add(t); standParts.push(t); }
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24).rotateX(-Math.PI/2), topMat); top.position.set(x, base + ph + 0.002, z); scene.add(top); standParts.push(top);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GOLD_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.35 }));
     glow.scale.set(0.7, 0.7, 1); glow.position.set(x, base + ph + 0.25, z); scene.add(glow);
     // the accessory itself, twice life size, floating and turning
@@ -1854,6 +1918,7 @@ const ACC = (() => {
     holder.scale.setScalar(scl);
     const hoverY = base + ph + 0.32;
     holder.position.set(x, hoverY, z);
+    { const parts = []; model.traverse(o => { if (o.isMesh) parts.push(o); }); batchStatic(parts, holder, true); }   // (it only ever turns as a whole)
     // name/price card, and the button above it, on the front face
     const fz = z + out*(0.22 + 0.003);
     const cardC = document.createElement('canvas'); cardC.width = 256; cardC.height = 128;
@@ -1863,14 +1928,17 @@ const ACC = (() => {
     if (onCounter) card.position.set(x, 0.6, z + out*0.353);   // on the counter's front
     const btnC = document.createElement('canvas'); btnC.width = 256; btnC.height = 80;
     const btnT = new THREE.CanvasTexture(btnC); btnT.colorSpace = THREE.SRGBColorSpace;
-    const mats = Array.from({ length: 6 }, () => lam('#d8d8d8')); mats[face] = new THREE.MeshBasicMaterial({ map: btnT });
-    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.035), mats);
+    // a plain block with its label on a face just in front (two draws, where a six-sided material took six)
+    const btn = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.035), btnMat);
+    const btnFace = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.07), new THREE.MeshBasicMaterial({ map: btnT }));
+    btnFace.position.z = out*0.0178; if (out < 0) btnFace.rotation.y = Math.PI; btn.add(btnFace);
     const by = onCounter ? 0.86 : ph - 0.18;
     btn.position.set(x, base + by, fz + out*0.0175);
     if (onCounter) btn.position.set(x, 0.86, card.position.z + out*0.0175);
     scene.add(btn);
     items.push({ ci, holder, hoverY, ph: k*0.7, card, cardC, cardT, btn, btnC, btnT, rest: btn.position.clone(), out, armed: 0, deny: 0, cool: 0, inside: [false, false] });
   });
+  batchStatic(standParts);
   // a dummy by the counter wears whatever you've got on, so you can see it on a body
   const dm = makeAvatar(myColor, '');
   dm.userData.label.visible = false;
@@ -4412,20 +4480,9 @@ function pcDraw() {
 const keys = [];
 const KEY_H = 0.025, KEY_D = 0.08;
 const keySide = new THREE.MeshLambertMaterial({ color: '#141416' });
-function keyFace(label, w, bg) {
-  const c = document.createElement('canvas'); c.width = Math.round(128*w/0.085); c.height = 120;
-  const x = c.getContext('2d');
-  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
-  x.fillStyle = '#e8e0d0'; x.font = `800 ${label.length > 2 ? 44 : 70}px Nunito, sans-serif`;
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(label, c.width/2, 64);
-  const t = new THREE.CanvasTexture(c);
-  return new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35 });
-}
-function addKey(label, x, z, w, bg) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, KEY_H, KEY_D), [keySide, keySide, keyFace(label, w, bg), keySide, keySide, keySide]);
-  m.position.set(DESK.x + x, DESK.top + KEY_H/2, z); scene.add(m);
-  keys.push({ label, mesh: m, x: DESK.x + x, z, w, down: 0 });
-}
+// (all the key bodies are one instanced mesh, and all the labels one mesh on a single painted sheet: two draws for the
+// whole keyboard, where a six-sided box per key took over two hundred)
+function addKey(label, x, z, w, bg) { keys.push({ label, x: DESK.x + x, z, w, bg, down: 0, wasDown: false }); }
 {
   const front = DESK.z + DESK.d/2;
   const row = (labels, z, off = 0, w = 0.085, pitch = 0.1, bg = '#2a2a30') => labels.forEach((l, i) => addKey(l, off + (i - (labels.length - 1)/2)*pitch, z, w, bg));
@@ -4437,6 +4494,38 @@ function addKey(label, x, z, w, bg) {
   addKey('DEL', 0.5, front - 0.2, 0.12, '#6a1d1d');
   addKey('ENTER', 0.4, front - 0.11, 0.24, '#1d5a2a');
 }
+const KB = (() => {
+  const RH = 64, AW = 384, H = RH*keys.length;
+  const c = document.createElement('canvas'); c.width = AW; c.height = H; const x = c.getContext('2d');
+  keys.forEach((k, i) => {
+    const cw = Math.round(RH*k.w/0.085);
+    x.fillStyle = k.bg; x.fillRect(0, i*RH, cw, RH);
+    x.fillStyle = '#e8e0d0'; x.font = `800 ${k.label.length > 2 ? 22 : 35}px Nunito, sans-serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(k.label, cw/2, i*RH + 32);
+    k.u1 = cw/AW;
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const pos = new Float32Array(keys.length*18), uv = new Float32Array(keys.length*12), nrm = new Float32Array(keys.length*18);
+  const y0 = DESK.top + KEY_H + 0.0006;
+  keys.forEach((k, i) => {
+    const vT = 1 - (i*RH + 2)/H, vB = 1 - ((i + 1)*RH - 2)/H, x0 = k.x - k.w/2, x1 = k.x + k.w/2, z0 = k.z - KEY_D/2, z1 = k.z + KEY_D/2;
+    const A = [x0, z0, 0, vT], B = [x1, z0, k.u1, vT], C = [x1, z1, k.u1, vB], D = [x0, z1, 0, vB];
+    [A, D, C, A, C, B].forEach(([px, pz, u, v], j) => { pos.set([px, y0, pz], (i*6 + j)*3); uv.set([u, v], (i*6 + j)*2); nrm.set([0, 1, 0], (i*6 + j)*3); });
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  const tops = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.35 })); scene.add(tops);
+  const bodies = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), keySide, keys.length); scene.add(bodies);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new V3(), P = new V3();
+  const place = (k, i, dy) => {
+    bodies.setMatrixAt(i, M.compose(P.set(k.x, DESK.top + KEY_H/2 + dy, k.z), Q, S.set(k.w, KEY_H, KEY_D))); bodies.instanceMatrix.needsUpdate = true;
+    for (let j = 0; j < 6; j++) pos[(i*6 + j)*3 + 1] = y0 + dy;
+    g.attributes.position.needsUpdate = true;
+  };
+  keys.forEach((k, i) => place(k, i, 0));
+  bodies.computeBoundingSphere(); g.computeBoundingSphere();
+  return { place };
+})();
 const pcClick = () => { if (ac) tone('square', 1400, 900, ac.currentTime, 0.04, 0.05, 3000); };
 // colour codes: R, G and B each 0-9, like a mixing desk
 var colSel = 0, buyArmed = 0;
@@ -4570,7 +4659,7 @@ function pcTick(dt) {
     }
     h.key = hit;
   }
-  for (const k of keys) k.mesh.position.y = DESK.top + KEY_H/2 - (now < k.down ? 0.012 : 0);
+  keys.forEach((k, i) => { const d = now < k.down; if (d !== k.wasDown) { k.wasDown = d; KB.place(k, i, d ? -0.012 : 0); } });
   pcRedraw += dt; if (pcRedraw > 0.5) { pcRedraw = 0; pcDraw(); }   // blinking cursor
 }
 
@@ -4960,6 +5049,7 @@ function placeLoot(L) {
   const taken = loot.filter(o => o !== L && o.S === L.S && o.on).map(o => o.type), free = ROB[L.S.name].filter(t => !taken.includes(t));   // never two of the same thing in one store
   L.type = free[Math.floor(Math.random()*free.length)] || ROB[L.S.name][0];
   L.g = makeLoot(L.type); L.g.scale.setScalar(1.5); L.g.position.copy(L.spot); L.g.rotation.y = Math.random()*Math.PI*2; scene.add(L.g);
+  batchStatic(L.g.children.slice(), L.g, true);   // (it's only ever moved as a whole: its pieces draw together)
   const glow = glowSprite('#ffc84a', 0.7, 0.35); glow.position.y = 0.12; L.g.add(glow);
   L.tag = priceTag(LOOT_TYPES[L.type].v); L.tag.position.set(0, 0.42, 0); L.g.add(L.tag);
   L.on = true; L.hand = -1; L.lifted = false; L.vy = 0; L.back = 0;
