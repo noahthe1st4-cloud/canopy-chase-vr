@@ -44,7 +44,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
       <img id="face" src="pixelface.png" alt="" width="64" height="85">
       <div id="bar"><i></i></div>
       <div id="status">Loading…</div>
-      <div class="foot"><span>v1.0 beta</span><span>best viewed in VR</span></div>
+      <div class="foot"><span id="ver" style="cursor:pointer">v1.0 beta</span><span>best viewed in VR</span></div>
     </div>
   </div>
 </div>
@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b51';   // bump on every upload: players on older copies get updated
+const BUILD = 'b52';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -145,6 +145,11 @@ camera.add(torch); camera.add(torch.target);
 const lantern = new THREE.PointLight('#ffd8a0', 7, 11, 1.2);   // the safe store's ceiling lamp
 lantern.position.set(0, 4.1, -26.2); scene.add(lantern);
 const flickers = [];   // lamps that buzz and flicker
+// a working light in every store. Lots of real lights are too slow on a headset, so three real lamps move to
+// whichever stores you're nearest; every store also has glowing ceiling tubes and a warm pool of light on its floor
+const storeLamps = [];
+const LAMP_I = 6;
+const lampPool = [0, 1, 2].map(() => { const l = new THREE.PointLight('#ffeccc', 0, 11, 1.3); scene.add(l); return { l, spot: -1, k: 0 }; });
 for (const [x, y, z, c, i, f] of [[-18, 4.2, -6, '#e8d8b8', 5, 1], [17, 4.2, 9, '#e8d8b8', 5, 0], [-27, 3, 14, '#ff2a14', 4, 0]]) {
   const l = new THREE.PointLight(c, i, 16, 1.4); l.position.set(x, y, z); scene.add(l);
   if (f) flickers.push({ l, base: i, t: 0 });
@@ -475,12 +480,26 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
   // store floors (no tiles past the doorways: dusty carpet), and the glowing screens of the dead arcade games
   const carpets = ['#2c2a33', '#33282a', '#28302b', '#2d2b26', '#302826', '#25292f', '#3a1a2a'];
   OPEN_STORES.forEach(([cx, side], i) => flat(7.2, SD + 0.6, new THREE.MeshLambertMaterial({ color: carpets[i] }), cx, 0.003, side*(MZ + 0.2 + SD/2)));
+  // store lights: two glowing tubes on each ceiling, a warm pool of light on the floor, and a real lamp (from the pool)
+  {
+    const tubeMat = new THREE.MeshBasicMaterial({ color: '#fff3d6' });
+    const poolTex = canvasTex(128, 128, x => { const g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,226,170,1)'); g.addColorStop(0.5, 'rgba(255,210,150,.45)'); g.addColorStop(1, 'rgba(255,200,140,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); });
+    const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const [cx, side, , kind] of OPEN_STORES) {
+      const at = d => side*(MZ + 0.5 + d);
+      for (const d of [SD*0.3, SD*0.7]) { const t = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 0.22), tubeMat); t.position.set(cx, 4.17, at(d)); scene.add(t); }
+      flat(7, SD, poolMat, cx, 0.012, at(SD/2));
+      if (kind !== 'acc') storeLamps.push(new V3(cx, 3.7, at(SD/2)));   // (the accessory store already has its own lamp)
+    }
+  }
   const scr = canvasTex(128, 96, (x, w, h) => { x.fillStyle = '#04120a'; x.fillRect(0, 0, w, h); x.fillStyle = '#3cff7a'; x.font = '800 22px "Courier New", monospace'; x.textAlign = 'center'; x.fillText('INSERT', w/2, 40); x.fillText('COIN', w/2, 66); });
   const scrMat = new THREE.MeshBasicMaterial({ map: scr });
   for (const [x, z, sx] of arcadeScreens) flat(0.6, 0.45, scrMat, x - sx*0.41, 1.45, z, 0, sx > 0 ? -Math.PI/2 : Math.PI/2);
   // closed-down storefronts on both floors: dark windows, old signs, some with their shutters down
   const NAMES = ['WAX & WICK', 'PRETZEL PIT', 'SOLE CITY', 'GAME VAULT', 'SOUND SHACK', 'NAIL BAR', 'TINY THREADS', 'BOOK NOOK', 'PET CORNER', 'PHONE FIX', 'CARD SHOP', 'TOY BARN', 'JEANS DEPOT', 'SUNNY OPTICS', 'COMING SOON', 'SPACE AVAILABLE', 'NOW LEASING', 'GIFT HUT'];
-  const winMat = new THREE.MeshLambertMaterial({ color: '#07080a', emissive: '#0b0e12', emissiveIntensity: 1 });
+  // the closed stores' windows glow: the lights were left on inside (brightest up near their ceilings)
+  const winGlow = canvasTex(8, 64, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#8a7350'); g.addColorStop(0.35, '#5a4a34'); g.addColorStop(1, '#2a2218'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  const winMat = new THREE.MeshLambertMaterial({ color: '#07080a', emissive: '#ffffff', emissiveMap: winGlow, emissiveIntensity: 1 });
   const grille = canvasTex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); x.fillStyle = '#9aa0a6'; for (let i = 0; i < 128; i += 16) x.fillRect(0, i, 128, 5); for (let i = 0; i < 128; i += 32) x.fillRect(i, 0, 4, 128); });
   grille.wrapS = grille.wrapT = THREE.RepeatWrapping;
   const grilleMat = new THREE.MeshLambertMaterial({ map: grille, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide });
@@ -1289,6 +1308,8 @@ function resyncBody() {
 function stepVR(dt) {
   if (trackingJumped()) xrHold = Math.max(xrHold, 0.12);
   if (xrPaused || xrHold > 0) { xrHold -= dt; resyncBody(); return; }   // frozen in place until tracking settles
+  if (adminFrozen) { resyncBody(); return; }                             // the owner froze you
+  if (ownerFly && isOwner) { flyStep(dt); return; }
   // Unity's rigidbody step: gravity and velocity move the body; the head collider stops it at walls and floors
   vel.y -= GRAVITY * dt;
   rig.position.addScaledVector(vel, dt);
@@ -1412,9 +1433,7 @@ function setProfile(p, name, color, hat, level) {
   p.avatar.userData.tint(color);
   p.hands.forEach(m => m.material.emissive.set(color));
   if (!p.avatar.userData.isMon) p.arms.forEach(a => a.mat.emissive.set(color));
-  p.avatar.remove(p.avatar.userData.label);
-  p.avatar.userData.label = labelSprite(name, undefined, undefined, level); p.avatar.userData.label.position.y = 0.45; p.avatar.userData.label.visible = !p.avatar.userData.isMon;
-  p.avatar.add(p.avatar.userData.label);
+  relabel(p);
   refreshBoard();
 }
 function removePeer(id) {
@@ -1423,6 +1442,7 @@ function removePeer(id) {
   p.arms.forEach(a => scene.remove(a.upper, a.fore));
   detachVoice(p);
   peers.delete(id);
+  if (p.owner) ownerGone();
   if (monsterId === id) { monsterId = null; lurkerReturns(); drawPedestal(); }
   if (meMonster) checkWipe();                    // the last player you hadn't got yet left: everyone left is dead
   refreshBoard();
@@ -2643,7 +2663,7 @@ const lkFoot = [0, 0], gutsCurve = new THREE.CatmullRomCurve3([new V3(), new V3(
 let lkGrowlNext = 0, lkSmoke = 0, chasedMe = false;
 function lurkTick(dt) {
   const now = performance.now();
-  const paused = monsterOn();
+  const paused = monsterOn() || ADM.lurkOff;
   const limbs = !paused && !lkSpider;   // the spider kills with its jaws: the old body's arms stay hidden
   lkAv.visible = !paused && !lkSpider; for (const a of lkArms) a.upper.visible = a.fore.visible = limbs; for (const m of lkHands) m.visible = limbs;
   if (lkSpider) {
@@ -4037,6 +4057,25 @@ function pedestalTick(dt) {
     openMonMenu();
   }
 }
+// move the three real store lamps to the stores nearest you, fading each out before it moves and back in after
+const slHead = new V3();
+function storeLightTick(dt) {
+  if (!storeLamps.length) return;
+  headWorld(slHead);
+  const want = storeLamps.map((q, i) => [q.distanceToSquared(slHead), i]).sort((a, b) => a[0] - b[0]).slice(0, lampPool.length).map(a => a[1]);
+  for (const L of lampPool) {
+    if (L.spot >= 0 && want.includes(L.spot)) L.k = Math.min(1, L.k + dt*2);
+    else {
+      L.k -= dt*3;
+      if (L.k <= 0) {
+        L.k = 0;
+        const free = want.find(i => !lampPool.some(o => o.spot === i));
+        L.spot = free ?? -1; if (free != null) L.l.position.copy(storeLamps[free]);
+      }
+    }
+    L.l.intensity = LAMP_I*Math.max(0, L.k);
+  }
+}
 // lamps flicker now and then
 function flickerTick(dt) {
   for (const f of flickers) {
@@ -4106,6 +4145,8 @@ async function connect(roomName) {
     getCheek((d, id) => onCheekMsg(d, id));
     let getGate; [sendGate, getGate] = action('gate');
     getGate(d => { if (d && typeof d.o === 'boolean') setGate(d.o, +d.t || 0); });
+    let getOwn; [sendOwn, getOwn] = action('own'); getOwn((d, id) => onOwn(d, id));
+    let getAdm; [sendAdm, getAdm] = action('adm'); getAdm((d, id) => onAdm(d, id));
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
     roomEvent('onPeerStream', (stream, id) => attachVoice(id, stream));
@@ -4116,6 +4157,7 @@ async function connect(roomName) {
       sendProf(myProf(), id);
       if (meMonster) sendBem(bemMsg(), id);
       if (gateTime) sendGate({ o: gateOpen, t: gateTime }, id);
+      if (isOwner) ownerHello(id);
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
@@ -4180,7 +4222,7 @@ function refreshBoard() {
   x.fillStyle = '#c1121f'; x.font = '72px Creepster, cursive'; x.fillText('Vanilla', 48, 94);
   x.fillStyle = '#e8e0d0'; x.font = '700 34px Nunito, sans-serif';
   x.fillText('Room: ' + (roomName || '—') + '    Players: ' + (peers.size + 1) + '/' + MAX_PLAYERS, 48, 145);
-  const list = [{ id: selfId, name: stageOf(myLevel)[1] + ' ' + myLevel + '  ' + myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: stageOf(p.level || 1)[1] + ' ' + (p.level || 1) + '  ' + p.name, color: p.color }))];
+  const list = [{ id: selfId, name: stageOf(myLevel)[1] + ' ' + myLevel + '  ' + (isOwner ? '★ ' : '') + myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: stageOf(p.level || 1)[1] + ' ' + (p.level || 1) + '  ' + (p.owner ? '★ ' : '') + p.name, color: p.color }))];
   x.font = '700 27px Nunito, sans-serif';
   list.slice(0, MAX_PLAYERS).forEach((p, i) => {
     const cx = i < 10 ? 48 : 540, y = 200 + (i % 10)*32;
@@ -4202,6 +4244,232 @@ function flash(text, bg) {
   if (msg) camera.remove(msg);
   msg = msgSprite(text, bg); msg.position.set(0, 0.06, -0.7); camera.add(msg);
   msgUntil = performance.now() + 2500;
+}
+
+// ---------- the owner: a secret key unlocks a mod menu with admin powers ----------
+// Only the public half of the owner's key is in this file. The owner's game signs every admin command with the secret
+// half (Ed25519, via the noble-ed25519 library), and every other game checks the signature before obeying it, so
+// nobody else can fake a command, even with this code in front of them.
+const OWNER_PUB = 'fcd7f7b3b0226f50e8b232a715fe304eb38129dba9bcc45a38b67c428bc6d4c9';
+let edLib = null;
+const loadEd = () => edLib || (edLib = import('https://cdn.jsdelivr.net/npm/@noble/ed25519@2.1.0/+esm'));
+const toHex = u => [...u].map(b => b.toString(16).padStart(2, '0')).join('');
+const fromHex = h => new Uint8Array((String(h).match(/../g) || []).map(b => parseInt(b, 16)));
+const enc = t => new TextEncoder().encode(t);
+let ownerSeed = null, isOwner = false, sendOwn = null, sendAdm = null;
+async function ownerKeyFrom(pass) {
+  const km = await crypto.subtle.importKey('raw', enc(String(pass).trim().toLowerCase()), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc('vanilla-owner-v1'), iterations: 150000 }, km, 256));
+}
+async function becomeOwner(seed) {
+  const ed = await loadEd();
+  if (toHex(await ed.getPublicKeyAsync(seed)) !== OWNER_PUB) return false;
+  ownerSeed = seed; isOwner = true; store('cc_owner', toHex(seed));
+  announceOwner(); refreshBoard();
+  return true;
+}
+async function ownerLogin(pass) { try { return await becomeOwner(await ownerKeyFrom(pass)); } catch (e) { console.warn('owner login failed', e); return false; } }
+if (stored('cc_owner')) becomeOwner(fromHex(stored('cc_owner'))).catch(() => {});
+const ownerSign = async t => toHex(await (await loadEd()).signAsync(enc(t), ownerSeed));
+async function ownerCheck(t, sig) { try { return typeof sig === 'string' && await (await loadEd()).verifyAsync(fromHex(sig), enc(t), fromHex(OWNER_PUB)); } catch (e) { return false; } }
+const roomKey = () => room?.__key || '';
+// the owner proves who they are to everyone in the room, so their name tag gets a gold star
+async function announceOwner(to) {
+  if (!isOwner || !sendOwn) return;
+  const t = Date.now(); sendOwn({ t, s: await ownerSign('own|' + selfId + '|' + roomKey() + '|' + t) }, to);
+}
+async function onOwn(d, id) {
+  if (!d || !Number.isFinite(d.t) || Math.abs(Date.now() - d.t) > 600000) return;
+  if (!await ownerCheck('own|' + id + '|' + roomKey() + '|' + d.t, d.s)) return;
+  const p = addPeer(id); if (p.owner) return;
+  p.owner = true; relabel(p); refreshBoard();
+}
+function relabel(p) {
+  const u = p.avatar.userData;
+  p.avatar.remove(u.label);
+  u.label = labelSprite((p.owner ? '★ ' : '') + p.name, p.owner ? '#ffd34a' : undefined, undefined, p.level || 1); u.label.position.y = 0.45; u.label.visible = !u.isMon;
+  p.avatar.add(u.label);
+}
+// what the owner has switched on (every game keeps a copy) and what it means for you
+const ADM = { lurkOff: false, frozen: new Set(), muted: new Set() };
+const admSeen = new Set();
+let adminFrozen = false, ownerFly = false;
+const OWN_BG = 'rgba(150,110,20,.92)';
+async function adm(c, v = '*', a = '', to) {
+  if (!isOwner) return;
+  const t = Date.now(), n = Math.random().toString(36).slice(2, 10);
+  if (!to) applyAdm({ c, v, a }, selfId);
+  if (!sendAdm) return;
+  const s = await ownerSign(['adm', selfId, roomKey(), c, v, a, t, n].join('|'));
+  sendAdm?.({ c, v, a, t, n, s }, to);
+}
+async function onAdm(d, id) {
+  if (!d || typeof d.c !== 'string' || typeof d.v !== 'string' || typeof d.a !== 'string' || !Number.isFinite(d.t) || typeof d.n !== 'string') return;
+  if (Math.abs(Date.now() - d.t) > 300000 || admSeen.has(d.n)) return;
+  if (!await ownerCheck(['adm', id, roomKey(), d.c, d.v, d.a, d.t, d.n].join('|'), d.s)) return;
+  admSeen.add(d.n);
+  const p = addPeer(id); if (!p.owner) { p.owner = true; relabel(p); refreshBoard(); }
+  applyAdm(d, id);
+}
+function applyAdm(d, from) {
+  const me = d.v === selfId, all = d.v === '*', on = d.a === '1', fromOwner = from !== selfId;
+  switch (d.c) {
+    case 'lurk': ADM.lurkOff = !on; if (fromOwner) flash(on ? 'The owner let the monster loose again.' : 'The owner put the monster to sleep.', OWN_BG); break;
+    case 'freeze':
+      if (on) ADM.frozen.add(d.v); else ADM.frozen.delete(d.v);
+      if (me) { adminFrozen = on; flash(on ? 'The owner froze you.' : 'The owner unfroze you.', OWN_BG); }
+      break;
+    case 'mute':
+      if (on) ADM.muted.add(d.v); else ADM.muted.delete(d.v);
+      if (me) flash(on ? 'The owner muted you.' : 'The owner unmuted you.', OWN_BG);
+      break;
+    case 'safe': if ((me || all) && fromOwner && !dead) { if (meMonster) { if (holdV) dropVictim(false); endMonster(); } respawn(); flash('The owner sent you to the safe store.', OWN_BG); } break;
+    case 'bring': if (me) { const P = d.a.split(',').map(Number); if (P.length === 3 && P.every(Number.isFinite)) { teleportHead(P[0], P[1], P[2]); flash('The owner brought you to them.', OWN_BG); } } break;
+    case 'monster': if (me) playMonster('lurk'); break;
+    case 'end': if (meMonster) { if (holdV) dropVictim(false); endMonster(); flash('The owner ended the round.', OWN_BG); } break;
+    case 'kick': if (me) beKicked(); break;
+  }
+  if (modMenu.g.visible) drawModMenu();
+}
+// when the owner leaves, whatever they switched on switches off
+function ownerGone() {
+  if (!ADM.lurkOff && !ADM.frozen.size && !ADM.muted.size && !adminFrozen) return;
+  ADM.lurkOff = false; ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
+}
+// a newcomer hears who the owner is and what's switched on
+function ownerHello(id) {
+  announceOwner(id);
+  if (ADM.lurkOff) adm('lurk', '*', '0', id);
+  for (const v of ADM.frozen) adm('freeze', v, '1', id);
+  for (const v of ADM.muted) adm('mute', v, '1', id);
+}
+function teleportHead(x, y, z) {
+  headWorld(tA); rig.position.x += x - tA.x; rig.position.y += y - tA.y; rig.position.z += z - tA.z;
+  rig.updateMatrixWorld(true); resyncBody();
+}
+// kicked: you're sent to another lobby, and can't come back to this room for 10 minutes
+const kickedFrom = key => { try { return (JSON.parse(stored('cc_kick') || '{}')[key] || 0) > Date.now(); } catch (e) { return false; } };
+function beKicked() {
+  let k = {}; try { k = JSON.parse(stored('cc_kick') || '{}'); } catch (e) {}
+  for (const key in k) if (k[key] < Date.now()) delete k[key];
+  k[roomKey()] = Date.now() + 10*60000; store('cc_kick', JSON.stringify(k));
+  if (meMonster) { if (holdV) dropVictim(false); endMonster(); }
+  flash('The owner kicked you from this room.', 'rgba(120,20,20,.92)');
+  joinPublic(String(roomName).startsWith('PUBLIC') ? pubNow + 1 : 1);
+}
+// the owner can fly: hold a trigger and you fly where that hand points (through walls too)
+const flyDir = new V3(), flyQ = new THREE.Quaternion();
+function flyStep(dt) {
+  for (const h of hands) {
+    const tr = h.gp?.buttons?.[0]?.value || 0;
+    if (tr > 0.1 && h.ctrl) { flyDir.set(0, 0, -1).applyQuaternion(h.ctrl.getWorldQuaternion(flyQ)); rig.position.addScaledVector(flyDir, tr*8*dt); }
+  }
+  rig.updateMatrixWorld(true); resyncBody();
+}
+
+// ---------- the owner menu: hold B and Y together for a second. Touch a button to press it ----------
+const modMenu = (() => {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 700;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const g = new THREE.Group(); g.visible = false; scene.add(g);
+  g.add(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), new THREE.MeshBasicMaterial({ map: tex, transparent: true })));
+  return { g, c, tex, btns: [], sel: null, page: 0, cool: 0, hold: 0, held: false, kickArm: null, kickT: 0, hover: -1, redrawT: 0 };
+})();
+const MM_PER = 6;
+function drawModMenu() {
+  const M = modMenu, x = M.c.getContext('2d'), W = 900, H = 700;
+  M.btns = [];
+  x.clearRect(0, 0, W, H);
+  x.fillStyle = 'rgba(14,12,10,.95)'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#ffd34a'; x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
+  x.textBaseline = 'middle';
+  const text = (t, tx, ty, font, col, align = 'left') => { x.font = font; x.fillStyle = col; x.textAlign = align; x.fillText(t, tx, ty); };
+  const btn = (bx, by, bw, bh, label, fn, col = '#3a3226', on = false) => {
+    const hov = M.btns.length === M.hover;
+    M.btns.push({ x: bx, y: by, w: bw, h: bh, fn });
+    x.fillStyle = on ? '#9a7008' : col; x.fillRect(bx, by, bw, bh);
+    if (hov) { x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(bx, by, bw, bh); }
+    x.strokeStyle = hov ? '#fff' : '#ffd34a'; x.lineWidth = hov ? 4 : 2; x.strokeRect(bx, by, bw, bh);
+    text(label, bx + bw/2, by + bh/2 + 1, '800 ' + (label.length > 14 ? 21 : 25) + 'px Nunito, sans-serif', '#fff', 'center');
+  };
+  text('★ OWNER MENU', 24, 44, '900 40px Nunito, sans-serif', '#ffd34a');
+  btn(770, 16, 115, 56, 'CLOSE', () => { M.g.visible = false; }, '#5a1a1a');
+  text('EVERYONE', 24, 100, '800 22px Nunito, sans-serif', '#cbbf9f');
+  btn(15, 118, 210, 64, ADM.lurkOff ? 'MONSTER: OFF' : 'MONSTER: ON', () => adm('lurk', '*', ADM.lurkOff ? '1' : '0'), undefined, ADM.lurkOff);
+  btn(235, 118, 210, 64, 'END ROUND', () => adm('end'));
+  btn(455, 118, 210, 64, 'ALL TO SAFE STORE', () => { adm('safe'); flash('Sent everyone to the safe store.', OWN_BG); });
+  btn(675, 118, 210, 64, ownerFly ? 'FLY: ON' : 'FLY: OFF', () => { ownerFly = !ownerFly; flash(ownerFly ? 'Flying: hold a trigger to fly where that hand points.' : 'Flying off.', OWN_BG); }, undefined, ownerFly);
+  const list = [...peers.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  if (M.sel && !peers.has(M.sel)) M.sel = null;
+  const pages = Math.max(1, Math.ceil(list.length/MM_PER)); M.page = Math.min(M.page, pages - 1);
+  text('PLAYERS (' + list.length + ')', 24, 215, '800 22px Nunito, sans-serif', '#cbbf9f');
+  if (!list.length) text('Nobody else is here.', 24, 262, '700 24px Nunito, sans-serif', '#8a8070');
+  list.slice(M.page*MM_PER, M.page*MM_PER + MM_PER).forEach((p, i) => {
+    const y = 236 + i*62, tags = (ADM.frozen.has(p.id) ? ' ❄' : '') + (ADM.muted.has(p.id) ? ' 🔇' : '') + (p.id === monsterId ? ' ☠' : '');
+    btn(15, y, 415, 54, '', () => { M.sel = p.id; M.kickArm = null; }, M.sel === p.id ? '#6a4a10' : '#241f18');
+    x.fillStyle = p.color; x.beginPath(); x.arc(42, y + 27, 13, 0, 7); x.fill();
+    text(String(p.name).slice(0, 14) + tags, 66, y + 28, '800 25px Nunito, sans-serif', '#fff');
+  });
+  if (pages > 1) {
+    btn(15, 616, 120, 60, '◀', () => { M.page = (M.page + pages - 1) % pages; });
+    text((M.page + 1) + ' / ' + pages, 222, 646, '800 24px Nunito, sans-serif', '#cbbf9f', 'center');
+    btn(310, 616, 120, 60, '▶', () => { M.page = (M.page + 1) % pages; });
+  }
+  const p = M.sel && peers.get(M.sel);
+  if (!p) { text('Pick a player', 657, 300, '700 26px Nunito, sans-serif', '#8a8070', 'center'); text('on the left.', 657, 336, '700 26px Nunito, sans-serif', '#8a8070', 'center'); }
+  else {
+    text(String(p.name).slice(0, 16), 657, 222, '900 30px Nunito, sans-serif', p.color, 'center');
+    const fr = ADM.frozen.has(p.id), mu = ADM.muted.has(p.id), armed = M.kickArm === p.id && performance.now() < M.kickT;
+    btn(450, 250, 212, 66, 'GO TO', () => {
+      const q = p.avatar.position; headWorld(tA); tB.copy(tA).sub(q).setY(0); if (tB.lengthSq() < 1e-4) tB.set(0, 0, 1); tB.setLength(1);
+      teleportHead(q.x + tB.x, q.y, q.z + tB.z);
+    });
+    btn(673, 250, 212, 66, 'BRING', () => {
+      headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.setLength(0.9);
+      adm('bring', p.id, [tA.x + tB.x, tA.y, tA.z + tB.z].map(r3).join(','));
+    });
+    btn(450, 326, 212, 66, fr ? 'UNFREEZE' : 'FREEZE', () => adm('freeze', p.id, fr ? '0' : '1'), undefined, fr);
+    btn(673, 326, 212, 66, 'SAFE STORE', () => adm('safe', p.id));
+    btn(450, 402, 212, 66, mu ? 'UNMUTE' : 'MUTE', () => adm('mute', p.id, mu ? '0' : '1'), undefined, mu);
+    btn(673, 402, 212, 66, 'MAKE MONSTER', () => adm('monster', p.id));
+    btn(450, 478, 435, 66, armed ? 'TOUCH AGAIN TO KICK' : 'KICK', () => {
+      if (M.kickArm === p.id && performance.now() < M.kickT) { adm('kick', p.id); flash('Kicked ' + p.name + '.', OWN_BG); M.sel = null; M.kickArm = null; }
+      else { M.kickArm = p.id; M.kickT = performance.now() + 3000; }
+    }, armed ? '#b01818' : '#5a1a1a');
+  }
+  M.tex.needsUpdate = true;
+}
+function openModMenu() {
+  const M = modMenu;
+  headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.normalize();
+  M.g.position.set(tA.x + tB.x*0.55, tA.y - 0.2, tA.z + tB.z*0.55);
+  M.g.rotation.set(-0.25, Math.atan2(-tB.x, -tB.z), 0, 'YXZ');
+  M.g.visible = true; M.cool = performance.now() + 600; M.hover = -1; drawModMenu();
+}
+const mmL = new V3();
+function modMenuTick(dt) {
+  const M = modMenu, now = performance.now();
+  if (!isOwner || !mode) { M.g.visible = false; return; }
+  const by = hands.every(h => h.gp?.buttons?.[5]?.pressed);   // B and Y
+  M.hold = by ? M.hold + dt : 0;
+  if (M.hold > 1 && !M.held) { M.held = true; if (M.g.visible) M.g.visible = false; else openModMenu(); }
+  if (!by) M.held = false;
+  if (!M.g.visible) return;
+  headWorld(tA); if (tA.distanceTo(M.g.position) > 4) { M.g.visible = false; return; }   // walked (or flew) away from it
+  M.g.updateMatrixWorld(true);
+  let hov = -1, press = null;
+  for (const h of hands) {
+    mmL.copy(h.last); M.g.worldToLocal(mmL);
+    if (Math.abs(mmL.x) > 0.45 || Math.abs(mmL.y) > 0.35 || mmL.z > 0.12 || mmL.z < -0.1) continue;
+    const px = (mmL.x + 0.45)*1000, py = (0.35 - mmL.y)*1000;
+    const i = M.btns.findIndex(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+    if (i < 0) continue;
+    hov = i;
+    if (mmL.z < 0.04 && now > M.cool) press = [i, h];
+  }
+  if (press) { M.cool = now + 450; pulse(press[1], 0.6, 50); pcClick(); M.btns[press[0]].fn(); }
+  M.redrawT -= dt;
+  if (press || hov !== M.hover || M.redrawT <= 0) { M.hover = hov; M.redrawT = 1; if (M.g.visible) drawModMenu(); }
 }
 
 // ---------- butt cheeks: grab one with the grip button, yank to rip it off, let go to throw it ----------
@@ -4423,6 +4691,7 @@ function voiceTick() {
   } else { L.setPosition(kA.x, kA.y, kA.z); L.setOrientation(lisF.x, lisF.y, lisF.z, lisU.x, lisU.y, lisU.z); }
   for (const p of peers.values()) {
     const v = p.voice; if (!v) continue;
+    v.g.gain.value = ADM.muted.has(p.id) ? 0 : 1.8;   // the owner muted them
     setAudioPos(v.pan, p.avatar.position.x, p.avatar.position.y, p.avatar.position.z);
     // light up the name tag while someone is talking
     v.an.getByteTimeDomainData(v.buf);
@@ -4593,7 +4862,8 @@ let roomChain = Promise.resolve();
 function goRoom(key, shown) { roomChain = roomChain.then(() => goRoomNow(key, shown)).catch(() => {}); return roomChain; }
 async function goRoomNow(key, shown) {
   const old = room; room = null;
-  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendBem = sendRip = sendSplit = null; addStreamTo = removeStreamAll = null;
+  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendBem = sendRip = sendSplit = sendOwn = sendAdm = null; addStreamTo = removeStreamAll = null;
+  ADM.lurkOff = false; ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
   try { await old?.leave?.(); } catch(e) {}
   for (const id of [...peers.keys()]) removePeer(id);
   for (const o of loose.values()) scene.remove(o.mesh);
@@ -4619,6 +4889,7 @@ async function joinPublic(from = 1) {
   try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
   for (let i = from; i <= from + 60; i++) {
     pubNow = i;
+    if (kickedFrom(pubKey(i))) continue;     // you were kicked from this one a few minutes ago
     pcNote = 'LOOKING FOR A PUBLIC LOBBY... (CHECKING ' + i + ')'; pcDraw();
     await goRoom(pubKey(i), pubName(i));
     await sleep(4500);
@@ -4642,6 +4913,7 @@ async function switchRoom(code) {
   code = cleanRoom(code);
   if (!code) { joinPublic(); return; }
   if (code === roomName && room) { pcNote = 'YOU ARE ALREADY IN ' + code; return; }
+  if (kickedFrom(code.toLowerCase())) { pcNote = 'THE OWNER KICKED YOU FROM ' + code + '. TRY AGAIN LATER'; pcDraw(); return; }
   const run = ++matchRun; matching = false;
   pcNote = 'JOINING PRIVATE ROOM ' + code + '...';
   await goRoom(code.toLowerCase(), code);
@@ -4757,6 +5029,14 @@ async function enterVR() {
   entering = false;
 }
 $('splash').addEventListener('click', enterVR);
+// the owner unlocks their powers here: tap "v1.0 beta" and type the owner key (the game remembers it on this device)
+$('ver').addEventListener('click', async e => {
+  e.stopPropagation();
+  const k = prompt(isOwner ? 'You are the owner on this device. Type LOGOUT to remove the owner key from it.' : 'Owner key:');
+  if (!k) return;
+  if (isOwner && k.trim().toUpperCase() === 'LOGOUT') { store('cc_owner', ''); isOwner = false; ownerSeed = null; refreshBoard(); alert('Owner key removed from this device.'); return; }
+  alert(await ownerLogin(k) ? 'Owner key accepted. In VR, hold B and Y together for a second to open the owner menu.' : 'That key is not right.');
+});
 $('splash').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterVR(); } });
 // arriving from another VR page: the browser may let us go straight in with no tap
 navigator.xr?.addEventListener?.('sessiongranted', () => {
@@ -5307,6 +5587,7 @@ renderer.setAnimationLoop(() => {
   gateTick(dt);
   pedestalTick(dt);
   monMenuTick(dt); sawTick(dt);
+  modMenuTick(dt); storeLightTick(dt);
   cosTick();
   accTick(dt);
   goreTick(dt);
