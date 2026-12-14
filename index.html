@@ -739,6 +739,9 @@ function setHandCurl(m, g, t) {
 function wristOf(m, out) { m.updateMatrixWorld(); return m.localToWorld(out.copy(WRIST_AT)); }
 // with no controller (desktop, or a player whose wrists we haven't heard about): fingers forward, thumb up
 const HAND_FWD = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI/2);
+// the controllers' grip angles each hand inward a little; turn them back so a straight arm shows a straight hand
+const HAND_YAW = 10*Math.PI/180;
+const HAND_STRAIGHT_L = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), HAND_YAW), HAND_STRAIGHT_R = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), -HAND_YAW);
 // Two-segment gorilla arm from shoulder to fist, bent at the elbow
 const SEG_GEO = new THREE.CylinderGeometry(0.045, 0.055, 1, 6).translate(0, 0.5, 0);
 const UPPER = 0.36, FORE = 0.36;
@@ -872,6 +875,8 @@ function buildBody(g, color) {
     sph(0.2, fur, 0, -0.38, 0.05, 1, 1.1, 0.9);
     u.tint = c => fur.color.set(c);
   }
+  const bodyTint = u.tint;
+  u.tint = c => { bodyTint(c); if (u.cheekMat) { u.cheekMat.color.set(u.isMon ? '#2a2424' : c); u.cheekMat.emissive.set(u.isMon ? '#3a0000' : c); u.cheekMat.emissiveIntensity = u.isMon ? 0.35 : 0.25; } };
   u.tint(color);
 }
 // The monster: the same gorilla, but scorched dark, with a ridge of spikes down its back,
@@ -910,11 +915,12 @@ function makeAvatar(color, name) {
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: '#b00010' }));
   ring.rotation.x = Math.PI/2; ring.position.y = -0.18; ring.visible = false; g.add(ring);
   const label = labelSprite(name); label.position.y = 0.45; g.add(label);
-  // two rippable butt cheeks behind and below the bust
+  // two rippable butt cheeks behind and below the bust, the same colour as the player
+  const cheekMat = CHEEK_MAT.clone();
   const cheeks = [-1, 1].map(s => {
-    const m = new THREE.Mesh(CHEEK_GEO, CHEEK_MAT); m.position.set(s*CHEEK_X, CHEEK_Y, CHEEK_Z); g.add(m); return m;
+    const m = new THREE.Mesh(CHEEK_GEO, cheekMat); m.position.set(s*CHEEK_X, CHEEK_Y, CHEEK_Z); g.add(m); return m;
   });
-  g.userData = { ring, label, cheeks, cheekGone: [0, 0] };
+  g.userData = { ring, label, cheeks, cheekGone: [0, 0], cheekMat };
   buildBody(g, color);
   return g;
 }
@@ -1838,6 +1844,72 @@ function accTick(dt) {
     const want = (it.deny > now ? 'd' : it.armed > now ? 'a' + Math.floor(now/250) % 2 : 'n') + owned.has(it.ci) + (myHat === it.ci);
     if (want !== it.want) { it.want = want; drawAccItem(it); }
   }
+  mutBoardTick(now);
+}
+
+// ---------- the MUTATIONS board, on the safe store's back wall left of the computer: your level, the stages, and a big
+// BUY LEVEL button (press it, then press again within 4 seconds to pay) ----------
+const MUT = (() => {
+  const x = -2.7, z = -30 + 0.012;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 640;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  addBox(x, 1.72, z + 0.01, 1.84, 1.2, 0.04, 'dark');   // the frame
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 1.1), new THREE.MeshBasicMaterial({ map: t }));
+  board.position.set(x, 1.72, z + 0.035); scene.add(board);
+  const bc = document.createElement('canvas'); bc.width = 512; bc.height = 128;
+  const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace;
+  const mats = Array.from({ length: 6 }, () => lam('#2a2a2a')); mats[4] = new THREE.MeshBasicMaterial({ map: bt });
+  const btn = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.13, 0.06), mats);
+  const rest = new V3(x, 0.98, z + 0.03); btn.position.copy(rest); scene.add(btn);
+  const glow = new THREE.PointLight('#c878ff', 0.8, 2.4, 1.5); glow.position.set(x, 1.6, z + 0.5); scene.add(glow);
+  return { c, t, bc, bt, btn, rest, armed: 0, deny: 0, cool: 0, inside: [false, false], want: '', next: 0 };
+})();
+function drawMut(now) {
+  const x = MUT.c.getContext('2d'), W = 1024, H = 640, lv = levelOf(totalXP), st = stageOf(lv.L), max = lv.L >= MAX_LEVEL;
+  x.fillStyle = '#0c0812'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = st[2]; x.lineWidth = 8; x.strokeRect(6, 6, W - 12, H - 12);
+  x.textBaseline = 'middle'; x.textAlign = 'center'; x.fillStyle = '#f0e8ff'; x.font = '900 64px Nunito, sans-serif'; x.fillText('MUTATIONS', W/2, 58);
+  x.fillStyle = st[2]; x.font = '800 40px Nunito, sans-serif'; x.fillText(st[1] + '  ·  LV ' + lv.L + (max ? '  (MAX)' : '   ' + lv.into + ' / ' + lv.need), W/2, 124);
+  x.fillStyle = '#1e1828'; x.fillRect(60, 152, W - 120, 26); x.fillStyle = st[2]; x.fillRect(60, 152, max ? W - 120 : (W - 120)*lv.into/lv.need, 26);
+  x.textAlign = 'left'; let y = 214;
+  for (const S of STAGES) { const got = lv.L >= S[0]; x.fillStyle = got ? S[2] : '#5a5462'; x.font = '700 26px "Courier New", monospace'; x.fillText((got ? '■ ' : '□ ') + 'LV ' + String(S[0]).padEnd(3) + S[1].padEnd(11) + String(S[3]).toUpperCase().slice(0, 38), 60, y); y += 36; }
+  y += 6; x.fillStyle = '#9fd0ff'; x.font = '700 24px "Courier New", monospace';
+  x.fillText('OBJECTIVE: ' + curObj().t + '  ' + Math.floor(objState.p) + '/' + curObj().n + '  +' + curObj().xp, 60, y); y += 34;
+  x.fillStyle = 'rgba(220,210,240,.6)'; x.font = '700 20px "Courier New", monospace';
+  x.fillText('SECRET ROOMS ' + foundSecrets.size + '/' + SECRETS.length + '   ARTIFACTS ' + artsFound + '   ESCAPE +40  DIVE +25  OUTLAST +60', 60, y);
+  x.textAlign = 'center'; x.fillStyle = '#ffd24a'; x.font = '800 34px Nunito, sans-serif';
+  x.fillText(max ? 'FULLY MUTATED' : 'NEXT LEVEL: ' + buyCost() + ' COINS   ·   YOU HAVE ' + coins, W/2, H - 44);
+  MUT.t.needsUpdate = true;
+  const b = MUT.bc.getContext('2d'); let bg, fg = '#111', tx;
+  if (max) { bg = '#3a3442'; fg = '#aaa'; tx = 'MAX LEVEL'; }
+  else if (MUT.deny > now) { bg = '#c02020'; fg = '#fff'; tx = 'NEED ' + buyCost(); }
+  else if (MUT.armed > now) { bg = Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000'; tx = 'PRESS AGAIN'; }
+  else { bg = '#b070ff'; fg = '#fff'; tx = 'BUY LEVEL'; }
+  b.fillStyle = bg; b.fillRect(0, 0, 512, 128); b.fillStyle = fg; b.textAlign = 'center'; b.textBaseline = 'middle'; b.font = '900 60px Nunito, sans-serif'; b.fillText(tx, 256, 68);
+  MUT.bt.needsUpdate = true;
+}
+function mutPress(h, now) {
+  pulse(h, 0.6, 50);
+  const lv = levelOf(totalXP), cost = buyCost();
+  if (lv.L >= MAX_LEVEL) { flash('You can\'t mutate any further.', 'rgba(70,20,110,.92)'); return; }
+  if (coins < cost) { MUT.deny = now + 1500; MUT.armed = 0; flash('The next level costs ' + cost + ' coins. You have ' + coins + '.', 'rgba(120,20,20,.9)'); return; }
+  if (MUT.armed < now) { MUT.armed = now + 4000; flash('Press again to buy the rest of LV ' + lv.L + ' for ' + cost + ' coins', 'rgba(150,110,10,.92)'); return; }
+  MUT.armed = 0; coins -= cost; saveProgress(); if (accReady) drawAcc();
+  gainXP(lv.need - lv.into, 'BOUGHT WITH COINS'); pulse(h, 1, 200);
+  for (let i = 0; i < 30; i++) emit(MUT.rest, ['#c878ff', '#ffffff', '#ffd24a'][i % 3], 2, 1.2, 2);
+  MUT.want = '';
+}
+function mutBoardTick(now) {
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i], inside = mode && !dead && h.last.distanceTo(MUT.rest) < 0.11;
+    if (inside && !MUT.inside[i] && now > MUT.cool) { MUT.cool = now + 350; mutPress(h, now); MUT.pressT = now; }
+    MUT.inside[i] = inside;
+  }
+  MUT.btn.position.copy(MUT.rest); if (now - (MUT.pressT || 0) < 150) MUT.btn.position.z -= 0.015;
+  if (now < MUT.next) return;   // the board's numbers: checked a few times a second, redrawn only when they change
+  MUT.next = now + 250;
+  const want = totalXP + '|' + coins + '|' + (MUT.deny > now ? 'd' : MUT.armed > now ? 'a' + Math.floor(now/250) % 2 : 'n') + '|' + objState.p + '|' + foundSecrets.size + '|' + artsFound;
+  if (want !== MUT.want) { MUT.want = want; drawMut(now); }
 }
 
 
@@ -2332,7 +2404,7 @@ function lurkTick(dt) {
   if (ac && mode && ac.currentTime > lkGrowlNext && !LK.kill) {
     const d = lkAv.position.distanceTo(eyeH);
     // the spider cries as it roams (louder, more often, while it hunts you); the old body growled
-    if (lkSpider) { if (d < 35) cry(near(d, 35)*(LK.st === 'chase' ? 1.3 : 0.9)); lkGrowlNext = ac.currentTime + (LK.st === 'chase' ? 2.5 + Math.random()*1.5 : 5 + Math.random()*6); }
+    if (lkSpider) { lkGrowlNext = ac.currentTime + (LK.st === 'chase' ? 2.5 + Math.random()*1.5 : 5 + Math.random()*6); }
     else { if (d < 30) growl(near(d, 30)*(LK.st === 'chase' ? 1.4 : 1)); lkGrowlNext = ac.currentTime + (LK.st === 'chase' ? 1.2 + Math.random() : 3 + Math.random()*5); }
   }
   deathFade(dt);
@@ -3760,10 +3832,10 @@ function cheekSound(rip) {
   if (rip) { tone('sawtooth', 220, 1400, t, 0.16, 0.12, 3000); tone('sine', 700, 90, t + 0.12, 0.22, 0.4); }
   else tone('sine', 420, 140, t, 0.14, 0.18);
 }
-function addLoose(key, holder, hand) {
+function addLoose(key, holder, hand, mat) {
   if (loose.has(key)) return loose.get(key);
   if (loose.size >= LOOSE_MAX) { const [k0, o0] = loose.entries().next().value; scene.remove(o0.mesh); loose.delete(k0); }
-  const mesh = new THREE.Mesh(CHEEK_GEO, CHEEK_MAT); scene.add(mesh);
+  const mesh = new THREE.Mesh(CHEEK_GEO, mat || CHEEK_MAT); scene.add(mesh);
   const o = { mesh, pos: new V3(0, -50, 0), vel: new V3(), holder, hand, born: performance.now() };
   loose.set(key, o); return o;
 }
@@ -3771,6 +3843,7 @@ function holderHand(o) {
   if (o.holder === selfId) return hands[o.hand]?.last;
   return peers.get(o.holder)?.hands[o.hand]?.position;
 }
+function myCheekMat() { const m = CHEEK_MAT.clone(); m.color.set(myColor); m.emissive.set(myColor); m.emissiveIntensity = 0.25; return m; }
 function hideCheek(p, side) {
   const u = p.avatar.userData;
   u.cheekGone[side] = performance.now(); u.cheeks[side].visible = false;
@@ -3788,7 +3861,7 @@ function onCheekMsg(d, from) {
       const p = peers.get(d.id);
       if (p && (d.s === 0 || d.s === 1)) hideCheek(p, d.s);
     }
-    addLoose(d.k, from, hand);
+    addLoose(d.k, from, hand, d.id === selfId ? myCheekMat() : peers.get(d.id)?.avatar.userData.cheekMat);
   } else if (d.a === 'hold') {
     const o = loose.get(d.k); if (o) { o.holder = from; o.hand = hand; }
   } else if (d.a === 'toss') {
@@ -3845,7 +3918,7 @@ function cheekTick(dt) {
         if (pull > RIP_DIST) {
           hideCheek(p, s);
           const k = selfId + ':' + (++looseN);
-          const o = addLoose(k, selfId, i); o.pos.copy(h.last);
+          const o = addLoose(k, selfId, i, u.cheekMat); o.pos.copy(h.last);
           h.grab = { k };
           sendCheek?.({ a: 'rip', id: p.id, s, k, h: i });
           cheekSound(true); pulse(h, 1, 150);
@@ -3976,7 +4049,7 @@ function voiceTick() {
 }
 
 // ---------- the computer: press its keys with your hands to change room, name, colour, turning and mic ----------
-const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'MUTATIONS', 'HELP'];
+const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'HELP'];
 let pcPage = 'ROOM', pcNote = '';
 const pcBuf = { ROOM: '', NAME: '', COLOR: '' };
 var pcCtx = null;   // var: refreshBoard may call pcDraw before this section has run
@@ -4040,14 +4113,6 @@ function pcDraw() {
     line(opt(snapDeg === 30, '4 30') + '  ' + opt(snapDeg === 45, '5 45') + '  ' + opt(snapDeg === 90, '6 90'));
     line('SMOOTH SPEED:', DIM, 28);
     line(opt(smoothSpeed === 90, '7 SLOW') + ' ' + opt(smoothSpeed === 150, '8 MEDIUM') + ' ' + opt(smoothSpeed === 240, '9 FAST'));
-  } else if (pcPage === 'MUTATIONS') {
-    const lv = levelOf(totalXP), st = stageOf(lv.L);
-    line(st[1] + '  ·  MUTATION LV ' + lv.L + (lv.L >= MAX_LEVEL ? '  (MAX)' : '   ' + lv.into + ' / ' + lv.need), st[2], 36);
-    x.fillStyle = '#14101c'; x.fillRect(36, y - 26, 950, 24); x.fillStyle = st[2]; x.fillRect(36, y - 26, lv.L >= MAX_LEVEL ? 950 : 950*lv.into/lv.need, 24); y += 14;
-    for (const S of STAGES) line((lv.L >= S[0] ? '■ ' : '□ ') + 'LV ' + String(S[0]).padEnd(3) + S[1].padEnd(11) + S[3].toUpperCase(), lv.L >= S[0] ? S[2] : '#55505a', 24);
-    y += 4; line('OBJECTIVE: ' + curObj().t + '  ' + Math.floor(objState.p) + '/' + curObj().n + '  +' + curObj().xp, '#9fd0ff', 24);
-    line('SECRET ROOMS ' + foundSecrets.size + '/' + SECRETS.length + '   ARTIFACTS ' + artsFound + '   ESCAPE +40  DIVE +25  OUTLAST +60', DIM, 22);
-    if (lv.L < MAX_LEVEL) line('PRESS 1: BUY THE REST OF THIS LEVEL FOR ' + buyCost() + ' COINS  (YOU HAVE ' + coins + ')', buyArmed > performance.now() ? '#ffd24a' : '#c8a040', 22);
   } else if (pcPage === 'MIC') {
     line('VOICE CHAT: ' + (micStream ? 'ON' : 'OFF') + (micStream ? '    MIC: ' + (micMuted ? 'MUTED' : 'LIVE') : ''));
     if (micError) line(micError, '#ff6a5a', 28);
@@ -4066,6 +4131,7 @@ function pcDraw() {
     line('PRESS PLAY ON THE RED STAND TO BE IT.', '#ff6a5a', 30);
     line('GRIP A BUTT CHEEK AND YANK TO RIP IT.', G, 30);
     line('LET GO OF GRIP TO THROW IT.', G, 30);
+    line('LEVELS: THE MUTATIONS BOARD ON THE WALL.', '#c878ff', 30);
     line('THIS STORE IS THE SAFE ZONE. THE RED', G, 30);
     line('BUTTON BY THE DOOR OPENS THE GATE.', G, 30);
   }
@@ -4208,16 +4274,6 @@ function pcPress(label) {
     if (!/^[0-9]$/.test(label)) { pcNote = 'PRESS R, G OR B, THEN 0-9'; return; }
     const rgb = colRGB(); rgb[colSel] = +label;
     setMyColor('#' + rgb.map(v => Math.round(v*255/9).toString(16).padStart(2, '0')).join(''));
-    return;
-  }
-  if (pcPage === 'MUTATIONS') {
-    if (label !== '1') return;
-    const lv = levelOf(totalXP), left = lv.need - lv.into, cost = buyCost();
-    if (lv.L >= MAX_LEVEL) { pcNote = 'YOU CAN\'T MUTATE ANY FURTHER'; return; }
-    if (coins < cost) { pcNote = 'THAT COSTS ' + cost + ' COINS. YOU HAVE ' + coins + '.'; buyArmed = 0; return; }
-    if (performance.now() > buyArmed) { buyArmed = performance.now() + 4000; pcNote = 'PRESS 1 AGAIN TO PAY ' + cost + ' COINS'; return; }
-    buyArmed = 0; coins -= cost; saveProgress(); if (accReady) drawAcc();
-    gainXP(left, 'BOUGHT WITH COINS'); jingle(); pcNote = 'BOUGHT LV ' + myLevel;
     return;
   }
   if (pcPage === 'TURN') {
@@ -4712,7 +4768,7 @@ let pickTimer = 0, wasSafe = true;
 // and say what went wrong once, so it can be reported
 // Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
 // minutes, look at the live page; if it's newer, reload now (or, in VR, say so and reload the moment they leave VR)
-const BUILD = 'b43';
+const BUILD = 'b44';
 let updateReady = false;
 async function checkUpdate() {
   if (updateReady || document.hidden || location.protocol === 'file:') return;
@@ -4747,7 +4803,7 @@ renderer.setAnimationLoop(() => {
   camera.getWorldDirection(tB); wristYaw.setFromAxisAngle(Y_UP, Math.atan2(-tB.x, -tB.z));
   for (const h of hands) {
     h.mesh.position.copy(h.last); h.mesh.visible = !!mode && !armGone(h);
-    if (h.gripSpace && h.ctrl && !h.lost) h.gripSpace.getWorldQuaternion(h.mesh.quaternion);
+    if (h.gripSpace && h.ctrl && !h.lost) h.gripSpace.getWorldQuaternion(h.mesh.quaternion).multiply(h === hands[0] ? HAND_STRAIGHT_L : HAND_STRAIGHT_R);
     else if (h.ctrl && !h.lost) h.ctrl.getWorldQuaternion(h.mesh.quaternion).multiply(HAND_FWD);
     else h.mesh.quaternion.copy(wristYaw).multiply(HAND_FWD);
     // fingers follow the grip and trigger
