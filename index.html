@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b67';   // bump on every upload: players on older copies get updated
+const BUILD = 'b68';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -719,7 +719,7 @@ function startAudio() {
   try {
     ac = new (window.AudioContext || window.webkitAudioContext)();
     master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
-    for (const f of [41.2, 41.6, 61.9]) {
+    if (false) for (const f of [41.2, 41.6, 61.9]) {
       const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
       const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160;
       const g = ac.createGain(); g.gain.value = 0.045;
@@ -730,9 +730,9 @@ function startAudio() {
     const n = ac.createBufferSource(); n.buffer = buf; n.loop = true;
     const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.8;
     const wg = ac.createGain(); wg.gain.value = 0.07;
-    n.connect(bp).connect(wg).connect(master); n.start();
+    // (n.connect(bp).connect(wg).connect(master); n.start(); -- the hiss is switched off)
     const lfo = ac.createOscillator(); lfo.frequency.value = 0.06;
-    const lg = ac.createGain(); lg.gain.value = 260; lfo.connect(lg).connect(bp.frequency); lfo.start();
+    const lg = ac.createGain(); lg.gain.value = 260; lfo.connect(lg).connect(bp.frequency);
     loadSfx();
   } catch (e) { ac = null; }
 }
@@ -923,6 +923,16 @@ function labelSprite(text, color = '#e8e0d0', bg = 'rgba(12,11,13,.8)', level = 
   x.fillStyle = color; x.fillText(text, cx, 34);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
   s.scale.set(0.6, 0.15, 1);
+  return s;
+}
+function roleTag(kind) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const x = c.getContext('2d'), own = kind === 'owner', t = own ? 'OWNER' : 'MODERATOR';
+  x.fillStyle = own ? 'rgba(12,11,13,.85)' : 'rgba(235,235,235,.92)'; x.beginPath(); x.roundRect(4, 6, 248, 52, 26); x.fill();
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '900 36px Nunito, sans-serif';
+  x.fillStyle = own ? '#ff1a1a' : '#000000'; x.fillText(t, 128, 34);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  s.position.y = 0.95; s.scale.set(0.6, 0.85, 1);   // (in the name label's own units: just above it, a bit smaller)
   return s;
 }
 // wide one-line message, used for pop-up notices in front of the player
@@ -1767,7 +1777,7 @@ function makeCosmetic(i) {
     add(new THREE.CylinderGeometry(0.071, 0.07, 0.028, 28), shiny('#8a0f1c', '#ff8090', 70), 0, 0.022, 0, 0, 0, 0, h);
     add(new THREE.BoxGeometry(0.03, 0.03, 0.012), shiny('#8a0f1c', '#ff8090', 70), 0.065, 0.022, -0.02, 0, 0.9, 0, h);
   } else if (i === 5) {   // wraparound shades: rounded lenses with a glare, a thin frame and arms back to the ears
-    const s = sub(0, 0.062, -0.134, 0.08);
+    const s = sub(0, 0.0, -0.134, 0.08);   // (on the eyes)
     const frame = shiny('#0d0d10', '#888899', 90);
     const lensGeo = new THREE.ShapeGeometry(roundRect(0.066, 0.042, 0.016), 6);
     { const P = lensGeo.attributes.position, uv = lensGeo.attributes.uv; for (let k = 0; k < P.count; k++) uv.setXY(k, P.getX(k)/0.066 + 0.5, P.getY(k)/0.042 + 0.5); }
@@ -5043,6 +5053,7 @@ function relabel(p) {
   const u = p.avatar.userData;
   p.avatar.remove(u.label);
   u.label = labelSprite((p.owner ? '\u2605 ' : p.admin ? '\u25C6 ' : '') + p.name, p.owner ? '#ffd34a' : p.admin ? '#6ad0ff' : undefined, undefined, p.level || 1); u.label.position.y = 0.45; u.label.visible = !u.isMon;
+  if (p.owner || p.admin) u.label.add(roleTag(p.owner ? 'owner' : 'mod'));
   p.avatar.add(u.label);
 }
 // what the owner has switched on (every game keeps a copy) and what it means for you
