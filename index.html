@@ -68,7 +68,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -521,6 +521,22 @@ const SFX = {};
 function loadSfx() {
   for (const n of ['scream', 'shriek'])
     fetch(n + '.wav').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX[n] = buf; }).catch(e => console.warn('could not load ' + n, e));
+  // background music: "God Rest You Merry, Gentlemen", The Carol Singers, Edison 1917 (public domain; restoration by
+  // Adam Cuerden via Wikimedia Commons). Looped quietly through a band-pass so it sounds like old mall ceiling speakers.
+  fetch('music.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => {
+    const s = ac.createBufferSource(); s.buffer = buf; s.loop = true;
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 260;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+    musicGain = ac.createGain(); musicGain.gain.value = 0;
+    s.connect(hp).connect(lp).connect(musicGain).connect(master); s.start();
+  }).catch(e => console.warn('could not load music', e));
+}
+let musicGain = null;
+const MUSIC_VOL = 0.22;
+function musicTick(fear) {   // fades in, and drops away while the monster is close so the scares stay loud
+  if (!musicGain) return;
+  const want = MUSIC_VOL*(1 - 0.8*clamp(fear, 0, 1))*(dead ? 0 : 1);
+  musicGain.gain.setTargetAtTime(want, ac.currentTime, 0.6);
 }
 function playSfx(n, vol, rate = 1, at = 0) {
   if (!ac || !SFX[n] || vol < 0.01) return false;
@@ -530,7 +546,8 @@ function playSfx(n, vol, rate = 1, at = 0) {
 }
 function tone(type, f0, f1, t, dur, vol, filt) {
   // no arcade bleeps: short, high square/triangle blips (coins, buttons, jingles, level-ups, ka-chings) are silent
-  if ((type === 'square' || type === 'triangle') && Math.max(f0, f1) >= 300 && dur < 1) return;
+  if ((type === 'square' || type === 'triangle') && Math.max(f0, f1) >= 150) return;
+  if (type === 'sine' && f1 > f0*2 && f1 > 600) return;   // nor rising "power-up" sweeps
   const o = ac.createOscillator(); o.type = type;
   o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   const g = ac.createGain();
@@ -604,10 +621,7 @@ function audioTick(dt) {
     tone('sine', 62, 38, t, 0.22, v); tone('sine', 58, 36, t + 0.2, 0.2, v*0.7);
     heartNext = t + (1.25 - 0.8*fear);
   }
-  if (mode && Math.random() < dt*0.05) {           // distant creak / moan
-    const t = ac.currentTime, f = 140 + Math.random()*260;
-    tone(Math.random() < 0.5 ? 'triangle' : 'sine', f, f*(0.5 + Math.random()*0.4), t, 1.5 + Math.random()*2, 0.035, 900);
-  }
+  musicTick(fear);
 }
 
 // ---------- collision ----------
@@ -4698,7 +4712,7 @@ let pickTimer = 0, wasSafe = true;
 // and say what went wrong once, so it can be reported
 // Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
 // minutes, look at the live page; if it's newer, reload now (or, in VR, say so and reload the moment they leave VR)
-const BUILD = 'b42';
+const BUILD = 'b43';
 let updateReady = false;
 async function checkUpdate() {
   if (updateReady || document.hidden || location.protocol === 'file:') return;
