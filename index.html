@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b53';   // bump on every upload: players on older copies get updated
+const BUILD = 'b54';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -143,7 +143,7 @@ skyLight.position.set(10, 40, 6); scene.add(skyLight);
 const torch = new THREE.SpotLight('#ffe2b0', 25, 22, Math.PI/6, 0.55, 1);
 torch.position.set(0, 0, 0); torch.target.position.set(0, -0.15, -1);
 camera.add(torch); camera.add(torch.target);
-const lantern = new THREE.PointLight('#ffd8a0', 7, 11, 1.2);   // the safe store's ceiling lamp
+const lantern = new THREE.PointLight('#ffd8a0', 9, 15, 1.15);   // the safe store's ceiling lamp
 lantern.position.set(0, 4.1, -26.2); scene.add(lantern);
 const flickers = [];   // lamps that buzz and flicker
 // a working light in every store. Lots of real lights are too slow on a headset, so three real lamps move to
@@ -235,10 +235,6 @@ function wallWithDoors(z, doors) {
 }
 wallWithDoors(MZ + 0.25, OPEN_STORES.filter(s => s[1] > 0).map(s => [s[0] - 2, s[0] + 2, DOOR_H]));
 wallWithDoors(-MZ - 0.25, [[-2, 2, 3.5], ...OPEN_STORES.filter(s => s[1] < 0).map(s => [s[0] - 2, s[0] + 2, DOOR_H])]);
-// the upper half of that wall is rebuilt around a doorway into the staff room (upstairs, above the safe store)
-boxes.pop();
-addBox((-MX - 1)/2, (UP + TOP)/2, -MZ - 0.25, MX - 1, TOP - UP, 0.5, 'wall'); addBox((MX + 1)/2, (UP + TOP)/2, -MZ - 0.25, MX - 1, TOP - UP, 0.5, 'wall');
-addBox(0, (UP + 3 + TOP)/2, -MZ - 0.25, 2, TOP - UP - 3, 0.5, 'wall');
 // inside each open store: shelves down both sides, a pair of shelf islands (or arcade cabinets / clothes racks), a counter at the back.
 // coinSpots are places a coin can turn up.
 const coinSpots = [], arcadeScreens = [], counterSpots = [], shutterSpots = [];
@@ -330,18 +326,29 @@ for (const [x, z] of planters) addBox(x, 0.45, z, 1.6, 0.9, 1.6, 'planter');
 addBox(-6, 0.9, 6, 0.7, 1.8, 0.7, 'pin');   // statue (drawn below)
 
 // ---------- the spawn store: the computer, a scoreboard, and a rolling gate. It's the safe zone ----------
-const STORE = { x0: -5, x1: 5, z0: -30, z1: -MZ - 0.5, top: 4.5 };
-addBox(-5.15, 2.5, -26.25, 0.3, 5, 7.5, 'wall'); addBox(5.15, 2.5, -26.25, 0.3, 5, 7.5, 'wall');
-addBox(0, 2.5, -30.15, 10.6, 5, 0.3, 'wall');
-addBox(0, 4.75, -26.25, 10.6, 0.5, 7.5, 'slab');
-addBox(-4.6, 0.3, -26.25, 0.8, 0.6, 6, 'shelf');
-for (const y of [1.0, 1.6, 2.2]) addBox(-4.6, y, -26.25, 0.8, 0.06, 6, 'shelf');
+const STORE = { x0: -9.5, x1: 9.5, z0: -30, z1: -MZ - 0.5, top: 4.5 };
+addBox(-9.65, 2.5, -26.25, 0.3, 5, 7.5, 'wall'); addBox(9.65, 2.5, -26.25, 0.3, 5, 7.5, 'wall');
+// the back wall, with a vent low down on the right: the way into the staff room (only staff can get through its grille)
+addBox(-1.675, 2.5, -30.15, 16.25, 5, 0.3, 'wall'); addBox(8.725, 2.5, -30.15, 2.15, 5, 0.3, 'wall');
+addBox(7.05, 3.1, -30.15, 1.2, 3.8, 0.3, 'wall');
+addBox(0, 4.75, -26.25, 19.6, 0.5, 7.5, 'slab');
+addBox(-9.1, 0.3, -26.25, 0.8, 0.6, 6, 'shelf');
+for (const y of [1.0, 1.6, 2.2]) addBox(-9.1, y, -26.25, 0.8, 0.06, 6, 'shelf');
+// ---------- the staff room, behind the safe store's back wall. Only the owner and admins can crawl through the vent ----------
+const STAFF_AREA = { x0: 3.0, x1: 9.5, z0: -35.3, z1: -29.9, top: 3.0 };
+addBox(6.25, -0.2, -32.85, 7.1, 0.4, 5.4, 'dark');           // floor
+addBox(6.25, 3.15, -32.85, 7.1, 0.3, 5.6, 'slab');           // ceiling
+addBox(2.85, 1.5, -32.85, 0.3, 3, 5.6, 'wall'); addBox(9.65, 1.5, -32.85, 0.3, 3, 5.6, 'wall');
+addBox(6.25, 1.5, -35.45, 7.1, 3, 0.3, 'wall');
+addBox(7.05, 0.6, -30.15, 1.2, 1.2, 0.36, 'staffdoor').staff = true;   // the vent's grille (drawn further down; staff pass straight through it)
+addBox(8.4, 0.38, -34.5, 1.8, 0.76, 0.9, 'wood');            // a table
+addBox(3.3, 0.25, -32.6, 0.6, 0.5, 3, 'kiosk');              // a bench along the wall
 addBox(3.2, 0.5, -24.3, 2, 1, 0.7, 'wood');   // old shop counter
 // the accessory store is a safe zone too: nothing can follow you in there either
 const ACC_SAFE = (() => { const [x, sd] = OPEN_STORES.find(o => o[3] === 'acc'), a = sd*(MZ + 0.3), b = sd*(MZ + 0.5 + SD); return { x0: x - 3.75, x1: x + 3.75, z0: Math.min(a, b), z1: Math.max(a, b), top: 4.4, x, sd }; })();
 addBox(ACC_SAFE.x, DOOR_H/2, ACC_SAFE.sd*(MZ + 0.25), 4, DOOR_H, 0.6, 'monwall').mon = true;
 const inArea = (v, B) => v.x > B.x0 && v.x < B.x1 && v.z > B.z0 && v.z < B.z1 && v.y < B.top + 0.2;
-const isSafe = v => inArea(v, STORE) || inArea(v, ACC_SAFE);
+const isSafe = v => inArea(v, STORE) || inArea(v, ACC_SAFE) || inArea(v, STAFF_AREA);
 // the computer: a desk with a keyboard you press with your hands, and a monitor behind it
 const DESK = { x: 0, z: -28.9, w: 1.2, d: 0.55, top: 0.75 };
 addBox(DESK.x, DESK.top/2, DESK.z, DESK.w, DESK.top, DESK.d, 'wood');
@@ -352,13 +359,6 @@ const gateBox = addBox(0, 1.75, -MZ - 0.25, 4, 3.5, 0.24, 'gate');   // its bott
 addBox(0, 1.75, -MZ - 0.25, 4, 3.5, 0.6, 'monwall').mon = true;
 // a little stand by the computer, where a dummy shows off the cosmetic you're wearing
 addBox(1.65, 0.45, -29.4, 0.5, 0.9, 0.5, 'wood');
-// ---------- the staff room: upstairs, on the safe store's roof. Only the owner and admins can walk through its door ----------
-addBox(-5.15, UP + 2.25, -26.25, 0.3, 4.5, 7.5, 'wall'); addBox(5.15, UP + 2.25, -26.25, 0.3, 4.5, 7.5, 'wall');
-addBox(0, UP + 2.25, -30.15, 10.6, 4.5, 0.3, 'wall');
-addBox(0, UP + 4.65, -26.25, 10.6, 0.3, 7.9, 'slab');
-addBox(0, UP + 1.5, -MZ - 0.25, 2, 3, 0.4, 'staffdoor').staff = true;   // (drawn further down; staff pass straight through it)
-addBox(2.6, UP + 0.38, -27.6, 2.2, 0.76, 1.1, 'wood');                  // a table
-addBox(-4.7, UP + 0.25, -26.25, 0.6, 0.5, 3.2, 'kiosk');                // a bench along the wall
 // ---------- three secret rooms, off the edges of the mall. Finding each one the first time is worth mutagen ----------
 const SECRETS = [
   { id: 'nest', name: 'THE NEST', x0: MX + 0.5, x1: MX + 6, z0: -3, z1: 3, top: 2.6, spot: new V3(MX + 4.6, 0.35, 0) },
@@ -460,7 +460,7 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(MX, MZ); tiles.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // polished tiles that still catch the light, under a layer of grime
   flat(2*MX, 2*MZ, weather(new THREE.MeshPhongMaterial({ color: '#d6cbb8', shininess: 70, specular: '#4a443c' }), 0.45, SURF.tiles), 0, 0.002, 0);
-  flat(10, 7.5, weather(new THREE.MeshLambertMaterial({ color: '#3a3330' })), 0, 0.002, -26.25);   // store carpet
+  flat(19, 7.5, weather(new THREE.MeshLambertMaterial({ color: '#3a3330' })), 0, 0.002, -26.25);   // store carpet
   // dark red rings set into the floor, like the old mall's marble inlays
   const ringMat = new THREE.MeshLambertMaterial({ color: '#5c211d', polygonOffset: true, polygonOffsetFactor: -2 });
   const innerMat = new THREE.MeshLambertMaterial({ color: '#c9b79c', polygonOffset: true, polygonOffsetFactor: -1 });
@@ -525,12 +525,6 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
       name = open[2];
       for (const s of [-1, 1]) flat(0.75, 3, winMat, cx + s*2.4, floorY + 1.7, z, 0, ry);
       signs.push([name, true, 4.6, 0.7, cx, floorY + 4.0, z, ry]);
-      continue;
-    }
-    if (side < 0 && floorY === UP && cx === 0) {   // the staff room's front: a STAFF ONLY sign over its door
-      if (R() >= 0.4) { R(); R(); }               // (the same random draws the old shopfront here made, so the rest of the mall stays the same)
-      for (const s of [-1, 1]) flat(1.6, 3, winMat, cx + s*1.95, floorY + 1.7, z, 0, ry);
-      signs.push(['STAFF ONLY', false, 3.4, 0.7, cx, floorY + 3.75, z, ry]);
       continue;
     }
     flat(5.6, 3, winMat, cx, floorY + 1.7, z, 0, ry);
@@ -635,7 +629,7 @@ function placeProps(name, spots, after) {
   for (const [x, z] of [[-25.9, MZ + SD + 4.15], [-24.4, MZ + SD + 4.15], [35, 2.65]]) propBox(x, 0, z, 0.94, 1.9, 0.62);
   placeProps('worn_metal_rack', [[-25.9, 0, MZ + SD + 4.15, PI], [-24.4, 0, MZ + SD + 4.15, PI], [35, 0, 2.65, PI]]);
   // hanging metal lamps: over the two flickering lights (on long cables), in the safe store, and in four of the shops
-  const LAMPS = [[-18, 5.5, -6, TOP], [17, 5.5, 9, TOP], [0, 4.5, -26.2], ...[[-8, 1], [8, 1], [-17, -1], [17, -1]].map(([x, sd]) => [x, 4.2, sd*(MZ + 0.5 + SD/2)])];
+  const LAMPS = [[-18, 5.5, -6, TOP], [17, 5.5, 9, TOP], [0, 4.5, -26.2], [-6, 4.5, -26.2], [6, 4.5, -26.2], ...[[-8, 1], [8, 1], [-17, -1], [17, -1]].map(([x, sd]) => [x, 4.2, sd*(MZ + 0.5 + SD/2)])];
   placeProps('hanging_industrial_lamp', LAMPS.map(([x, y, z]) => [x, y, z, 0.4]));
   const cable = new THREE.MeshLambertMaterial({ color: '#111' });
   for (const [x, y, z, top] of LAMPS) if (top) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, top - y, 4), cable); c.position.set(x, (top + y)/2, z); scene.add(c); }
@@ -693,7 +687,7 @@ function gateTick(dt) {
   for (const b of gateButtons) b.material.color.set(gateOpen ? '#18c040' : '#d01818');
   if (!mode || dead) return;
   for (const h of hands) for (const b of gateButtons) {
-    if (h.last.distanceTo(b.position) < 0.11 && performance.now() > gateCool) {
+    if (h.tip.distanceTo(b.position) < 0.11 && performance.now() > gateCool) {
       gateCool = performance.now() + 1200;
       setGate(!gateOpen, Date.now());
       sendGate?.({ o: gateOpen, t: gateTime });
@@ -1173,7 +1167,7 @@ const hands = [0, 1].map(i => ({
   ctrl: null, gp: null, last: new V3(), wasTouch: false,
   mesh: makeHand(myColor, i ? 1 : -1), name: i ? 'right' : 'left', hapt: 0
 }));
-hands.forEach(h => scene.add(h.mesh));
+hands.forEach(h => { scene.add(h.mesh); h.tip = new V3(); });   // tip: the index fingertip, which presses buttons
 const myArms = [makeArm(myColor), makeArm(myColor)];
 for (const i of [0, 1]) {
   const c = renderer.xr.getController(i);
@@ -1195,7 +1189,7 @@ const velAvg = new V3(), lastRigPos = new V3();
 let velIdx = 0, mode = null; // mode is 'vr' while in a VR session
 const SPAWN = new V3(0, 0, -28.1);   // in the safe store, just in front of the computer
 function respawn() {
-  rig.position.copy(SPAWN); rig.rotation.set(0, 0, 0); vel.set(0, 0, 0);
+  rig.position.copy(SPAWN); rig.rotation.set(0, 0, 0); vel.set(0, 0, 0); lastGood.copy(SPAWN);
   velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0); lastRigPos.copy(rig.position);
   rig.updateMatrixWorld(true);
   for (const h of hands) { h.wasTouch = false; handTarget(h, h.last); }
@@ -1208,6 +1202,14 @@ function handTarget(h, out) {
 
 const tA = new V3(), tB = new V3(), tC = new V3(), prevPos = new V3();
 
+// Move the body in small steps, pushing the head out of walls after each one. (In one big step a fast fling could carry
+// the head past the middle of a wall, and the push-out then shoved it out of the far side: out of the mall.)
+const svA = new V3(), svB = new V3();
+function moveBody(mv) {
+  const n = Math.min(40, Math.max(1, Math.ceil(mv.length()/(HEAD_R*0.4))));
+  svB.copy(mv).divideScalar(n);
+  for (let k = 0; k < n; k++) { rig.position.add(svB); rig.updateMatrixWorld(true); pushHead(); }
+}
 function pushHead() {
   headWorld(tA); tB.copy(tA);
   const n = resolve(tB, HEAD_R);
@@ -1330,9 +1332,7 @@ function stepVR(dt) {
   if (ownerFly && (isOwner || isAdmin)) { flyStep(dt); return; }
   // Unity's rigidbody step: gravity and velocity move the body; the head collider stops it at walls and floors
   vel.y -= GRAVITY * dt;
-  rig.position.addScaledVector(vel, dt);
-  rig.updateMatrixWorld(true);
-  pushHead();
+  moveBody(svA.copy(vel).multiplyScalar(dt));
 
   const col = [false, false];
   g2.set(0, -2 * GRAVITY * dt * dt, 0);
@@ -1352,7 +1352,7 @@ function stepVR(dt) {
   const both = (col[0] || hands[0].wasTouch) && (col[1] || hands[1].wasTouch);
   rbMove.copy(firstIt[0]).add(firstIt[1]);
   if (both) rbMove.multiplyScalar(0.5);
-  if (rbMove.lengthSq() > 0) { rig.position.add(rbMove); rig.updateMatrixWorld(true); pushHead(); }
+  if (rbMove.lengthSq() > 0) moveBody(rbMove);
 
   // final hand positions
   hands.forEach((h, i) => {
@@ -1461,6 +1461,7 @@ function removePeer(id) {
   detachVoice(p);
   peers.delete(id);
   if (p.ham) scene.remove(p.ham);
+  if (CALL.id === id) callReset(CALL.st === 'idle' ? '' : (p.name || 'They') + ' left, so the call ended.');
   // the last staff member left: whatever they switched on switches off
   if ((p.owner || p.admin) && !isOwner && !isAdmin && ![...peers.values()].some(q => q.owner || q.admin)) ownerGone();
   if (monsterId === id) { monsterId = null; lurkerReturns(); drawPedestal(); }
@@ -1747,14 +1748,19 @@ let joinedAt = 0;
 const myProf = () => ({ n: myName, c: myColor, k: myHat, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
 function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); }
 const COIN_GEO = new THREE.CylinderGeometry(0.055, 0.055, 0.012, 22).rotateX(Math.PI/2);
-const COIN_MAT = new THREE.MeshLambertMaterial({ color: '#ffd24a', emissive: '#a07010', emissiveIntensity: 0.9 });
+// a vanilla: a cream-coloured coin with a V on it, rimmed in gold
+const COIN_FACE = new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.55, map: canvasTex(128, 128, (x, w, h) => {
+  x.fillStyle = '#f6e7b4'; x.fillRect(0, 0, w, h); x.strokeStyle = '#c99a2e'; x.lineWidth = 10; x.beginPath(); x.arc(64, 64, 50, 0, 7); x.stroke();
+  x.fillStyle = '#8a5a14'; x.font = '900 78px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('V', 64, 70); }) });
+COIN_FACE.emissiveMap = COIN_FACE.map;
+const COIN_MAT = [new THREE.MeshLambertMaterial({ color: '#e8c25a', emissive: '#8a6010', emissiveIntensity: 0.8 }), COIN_FACE, COIN_FACE];
 const coinList = coinSpots.map(p => {
   const m = new THREE.Mesh(COIN_GEO, COIN_MAT); m.position.copy(p); scene.add(m);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GOLD_TEX, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
   glow.scale.setScalar(0.3); m.add(glow);
   const on = Math.random() < 0.18;
   m.visible = on;
-  return { p, m, on, next: performance.now() + 30000 + Math.random()*90000, spin: Math.random()*6 };
+  return { p, m, on, next: performance.now() + 30000 + Math.random()*90000, spin: Math.random()*6, hand: -1, free: false, vy: 0, gone: 0 };
 });
 // ---------- mutation: you don't level up, you mutate ----------
 // MUTAGEN only comes from four things: surviving the monsters, completing objectives, discovering the secret rooms,
@@ -1803,12 +1809,12 @@ function levelUpFx(reward, stage) {
     } else { [523, 622, 784, 932].forEach((f, i) => tone('triangle', f, f, t + i*0.08, 0.22, 0.06, 2500)); }
   }
   if (stage) { hitFlash.material.color.set(stage[2]); hitFlash.material.opacity = 0.55; }
-  setTimeout(() => flash(stage ? 'YOU MUTATED: ' + stage[1] + '  ·  ' + stage[3].toUpperCase() : 'MUTATION LV ' + myLevel + '   +' + reward + ' coins', stage ? 'rgba(60,20,70,.96)' : 'rgba(40,70,20,.95)'), stage ? 1300 : 60);
-  if (stage) setTimeout(() => flash('+' + reward + ' coins  ·  MUTATION LV ' + myLevel, 'rgba(40,70,20,.95)'), 5200);
+  setTimeout(() => flash(stage ? 'YOU MUTATED: ' + stage[1] + '  ·  ' + stage[3].toUpperCase() : 'MUTATION LV ' + myLevel + '   +' + reward + ' vanillas', stage ? 'rgba(60,20,70,.96)' : 'rgba(40,70,20,.95)'), stage ? 1300 : 60);
+  if (stage) setTimeout(() => flash('+' + reward + ' vanillas  ·  MUTATION LV ' + myLevel, 'rgba(40,70,20,.95)'), 5200);
 }
 // ----- objectives: one at a time, shown on your wrist. Finish it and you get the next -----
 const OBJECTIVES = [
-  { t: 'GRAB 3 COINS OUT IN THE MALL', n: 3, ev: 'coin', xp: 60 },
+  { t: 'BAG 3 VANILLAS OUT IN THE MALL', n: 3, ev: 'coin', xp: 60 },
   { t: 'ESCAPE A CHASE', n: 1, ev: 'escape', xp: 80 },
   { t: 'DIVE UNDER THE CLOSING GATE', n: 1, ev: 'dive', xp: 90 },
   { t: 'FIND A STRANGE ARTIFACT', n: 1, ev: 'artifact', xp: 60 },
@@ -1876,11 +1882,73 @@ function secretTick(head) {
     if (pcPage === 'MUTATIONS') pcDraw();
   }
 }
-const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 192;
-const wristTex = new THREE.CanvasTexture(wristCanvas);
-const wrist = new THREE.Sprite(new THREE.SpriteMaterial({ map: wristTex, transparent: true, depthWrite: false }));
-wrist.scale.set(0.12, 0.09, 1); wrist.position.set(-0.035, 0.1, 0); hands[0].mesh.add(wrist);   // on the back of the left wrist, like a watch
+// ---------- the watch, on your left wrist: your vanillas, level and objective, and phone calls to other players.
+// Press its buttons with your right index finger. ----------
+const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 256;
+const wristTex = new THREE.CanvasTexture(wristCanvas); wristTex.colorSpace = THREE.SRGBColorSpace;
+const WATCH_S = 0.1;
+const wrist = new THREE.Mesh(new THREE.PlaneGeometry(WATCH_S, WATCH_S), new THREE.MeshBasicMaterial({ map: wristTex, transparent: true }));
+scene.add(wrist);
+const WATCH = { page: 'home', lp: 0, btns: [], cool: 0, was: false, redraw: 0 };
+const CALL = { st: 'idle', id: null, t0: 0, until: 0, ring: 0 };   // st: idle, out (ringing them), in (they're ringing you), on
+let sendCall = null;
 function drawWrist() {
+  const x = wristCanvas.getContext('2d'), W = 256;
+  WATCH.btns = [];
+  x.clearRect(0, 0, W, W);
+  const rr = (a, b, w, h, r) => { x.beginPath(); x.roundRect(a, b, w, h, r); };
+  x.fillStyle = '#121518'; rr(2, 2, 252, 252, 46); x.fill();
+  x.strokeStyle = '#3cff7a'; x.lineWidth = 5; rr(12, 12, 232, 232, 36); x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const text = (t, tx, ty, font, col) => { x.font = font; x.fillStyle = col; x.fillText(t, tx, ty); };
+  const btn = (bx, by, bw, bh, label, col, fn, font = '900 24px Nunito, sans-serif') => { WATCH.btns.push({ x: bx, y: by, w: bw, h: bh, fn }); x.fillStyle = col; rr(bx, by, bw, bh, 12); x.fill(); text(label, bx + bw/2, by + bh/2 + 1, font, '#fff'); };
+  const who = id => { const p = peers.get(id); return p ? String(p.name).slice(0, 12) : 'someone'; };
+  if (meMonster) {   // the monster sees its time left instead
+    const left = Math.max(0, Math.ceil((monEnd - performance.now())/1000));
+    text('MONSTER', 128, 80, '900 26px Nunito, sans-serif', '#ff6a5a');
+    text(Math.floor(left/60) + ':' + String(left % 60).padStart(2, '0'), 128, 140, '900 64px Nunito, sans-serif', '#ffdddd');
+  } else if (CALL.st === 'in') {
+    text('INCOMING CALL', 128, 52, '900 22px Nunito, sans-serif', '#3cff7a');
+    text(who(CALL.id), 128, 100, '900 30px Nunito, sans-serif', '#fff');
+    btn(22, 150, 100, 74, 'ANSWER', '#1f9a42', () => callAnswer(), '900 22px Nunito, sans-serif');
+    btn(134, 150, 100, 74, 'NO', '#b02020', () => callEnd('no'));
+  } else if (CALL.st === 'out') {
+    text('CALLING...', 128, 58, '900 26px Nunito, sans-serif', '#3cff7a');
+    text(who(CALL.id), 128, 106, '900 30px Nunito, sans-serif', '#fff');
+    btn(40, 160, 176, 62, 'CANCEL', '#b02020', () => callEnd('end'));
+  } else if (CALL.st === 'on') {
+    const s = Math.floor((performance.now() - CALL.t0)/1000);
+    text('ON A CALL', 128, 50, '900 24px Nunito, sans-serif', '#3cff7a');
+    text(who(CALL.id), 128, 92, '900 30px Nunito, sans-serif', '#fff');
+    text(Math.floor(s/60) + ':' + String(s % 60).padStart(2, '0'), 128, 130, '800 26px Nunito, sans-serif', '#9fd0ff');
+    btn(40, 160, 176, 62, 'HANG UP', '#b02020', () => callEnd('end'));
+  } else if (WATCH.page === 'list') {
+    const list = [...peers.values()].filter(p => p.has), per = 3, pages = Math.max(1, Math.ceil(list.length/per));
+    WATCH.lp = Math.min(WATCH.lp, pages - 1);
+    text('CALL WHO?', 128, 38, '900 22px Nunito, sans-serif', '#3cff7a');
+    if (!list.length) text('Nobody else is here', 128, 110, '800 19px Nunito, sans-serif', '#b0b8b0');
+    list.slice(WATCH.lp*per, WATCH.lp*per + per).forEach((p, i) => btn(24, 58 + i*46, 208, 40, String(p.name).slice(0, 12), '#244a30', () => callStart(p.id), '800 22px Nunito, sans-serif'));
+    btn(24, 198, 50, 40, '<', '#333a40', () => { WATCH.lp = (WATCH.lp + pages - 1) % pages; });
+    btn(82, 198, 92, 40, 'BACK', '#333a40', () => { WATCH.page = 'home'; }, '900 20px Nunito, sans-serif');
+    btn(182, 198, 50, 40, '>', '#333a40', () => { WATCH.lp = (WATCH.lp + 1) % pages; });
+  } else {
+    // vanillas
+    x.fillStyle = '#f6e7b4'; x.beginPath(); x.arc(66, 58, 24, 0, 7); x.fill(); x.strokeStyle = '#c99a2e'; x.lineWidth = 4; x.beginPath(); x.arc(66, 58, 19, 0, 7); x.stroke();
+    text('V', 66, 61, '900 26px Nunito, sans-serif', '#8a5a14');
+    x.textAlign = 'left'; text(String(coins), 100, 60, '900 40px Nunito, sans-serif', '#fff2cc'); x.textAlign = 'center';
+    // level and progress to the next one
+    const lv = levelOf(totalXP), st = stageOf(lv.L);
+    x.textAlign = 'left'; text('LV ' + lv.L, 34, 106, '900 24px Nunito, sans-serif', st[2]); x.textAlign = 'center';
+    x.fillStyle = '#0d3a14'; x.fillRect(112, 98, 112, 16);
+    x.fillStyle = st[2]; x.fillRect(112, 98, lv.L >= MAX_LEVEL ? 112 : 112*lv.into/lv.need, 16);
+    x.strokeStyle = st[2]; x.lineWidth = 2; x.strokeRect(112, 98, 112, 16);
+    const O = curObj(); text(O.t.length > 24 ? O.t.slice(0, 23) + '\u2026' : O.t, 128, 138, '800 15px Nunito, sans-serif', '#9fd0ff');
+    text(Math.floor(objState.p) + ' / ' + O.n + '   +' + O.xp, 128, 158, '800 15px Nunito, sans-serif', '#ffd24a');
+    btn(40, 178, 176, 56, 'CALL', '#1f8a3a', () => { WATCH.page = 'list'; WATCH.lp = 0; });
+  }
+  wristTex.needsUpdate = true;
+}
+function oldDrawWrist() {
   const x = wristCanvas.getContext('2d'); x.clearRect(0, 0, 256, 128);
   x.fillStyle = 'rgba(10,8,6,.75)'; x.beginPath(); x.roundRect(4, 4, 248, 72, 36); x.fill();
   x.fillStyle = '#ffd24a'; x.beginPath(); x.arc(46, 40, 22, 0, 7); x.fill();
@@ -1904,23 +1972,109 @@ function drawWrist() {
   wristTex.needsUpdate = true;
 }
 drawWrist();
+// calls: only voice, and the other player has to answer. Your voice already goes to everyone in the room; on a call
+// you hear each other clearly wherever you both are, as if on the phone.
+function callReset(why) { CALL.st = 'idle'; CALL.id = null; WATCH.page = 'home'; if (why) flash(why, 'rgba(20,60,40,.92)'); drawWrist(); }
+async function callStart(id) {
+  const p = peers.get(id); if (!p || !sendCall) return;
+  if (!micStream && !(await enableMic())) flash('Your mic is off, so they won\'t hear you. Turn voice chat on at the computer.', 'rgba(120,70,10,.92)');
+  CALL.st = 'out'; CALL.id = id; CALL.until = performance.now() + 30000; CALL.ring = 0;
+  sendCall({ k: 'ring' }, id); drawWrist();
+}
+function callAnswer() {
+  if (CALL.st !== 'in') return;
+  if (!micStream) enableMic();
+  CALL.st = 'on'; CALL.t0 = performance.now(); sendCall?.({ k: 'ok' }, CALL.id); drawWrist();
+  flash('On a call with ' + (peers.get(CALL.id)?.name || 'them') + '. Hang up on your watch.', 'rgba(20,90,40,.92)');
+}
+function callEnd(k) { if (CALL.id) sendCall?.({ k }, CALL.id); callReset(); }
+function onCall(d, id) {
+  const k = d?.k, p = addPeer(id), name = p.name || 'Someone';
+  if (k === 'ring') {
+    if (CALL.st === 'out' && CALL.id === id) { CALL.st = 'on'; CALL.t0 = performance.now(); sendCall?.({ k: 'ok' }, id); drawWrist(); return; }   // (you rang each other at once)
+    if (CALL.st !== 'idle') { if (CALL.id !== id) sendCall?.({ k: 'busy' }, id); return; }
+    CALL.st = 'in'; CALL.id = id; CALL.until = performance.now() + 30000; CALL.ring = 0; WATCH.page = 'home'; drawWrist();
+    flash(name + ' is calling you! Answer on your watch (left wrist).', 'rgba(20,90,40,.94)');
+    return;
+  }
+  if (CALL.id !== id) return;
+  if (k === 'ok' && CALL.st === 'out') { CALL.st = 'on'; CALL.t0 = performance.now(); drawWrist(); flash(name + ' answered!', 'rgba(20,90,40,.92)'); }
+  else if (k === 'no') callReset(name + ' didn\'t answer.');
+  else if (k === 'busy') callReset(name + ' is on another call.');
+  else if (k === 'end') callReset(CALL.st === 'in' ? 'Missed call from ' + name + '.' : 'Call ended.');
+}
+const wPos = new V3(), wLoc = new V3();
+function watchTick(dt) {
+  const h0 = hands[0], now = performance.now();
+  wrist.visible = !!mode && h0.mesh.visible;
+  if (!wrist.visible) return;
+  wPos.set(-0.035, 0.11, 0).multiply(h0.mesh.scale).applyQuaternion(h0.mesh.quaternion).add(h0.mesh.position);
+  wrist.position.copy(wPos); headWorld(tA); wrist.lookAt(tA); wrist.updateMatrixWorld(true);
+  // pressing its buttons with your right index finger
+  wLoc.copy(hands[1].tip); wrist.worldToLocal(wLoc);
+  const half = WATCH_S/2, inside = Math.abs(wLoc.x) < half && Math.abs(wLoc.y) < half && wLoc.z < 0.012 && wLoc.z > -0.05;
+  if (inside && !WATCH.was && now > WATCH.cool && !dead) {
+    const px = (wLoc.x/WATCH_S + 0.5)*256, py = (0.5 - wLoc.y/WATCH_S)*256;
+    const b = WATCH.btns.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+    if (b) { WATCH.cool = now + 350; pulse(hands[1], 0.5, 40); pcClick(); b.fn(); drawWrist(); }
+  }
+  WATCH.was = inside;
+  // ringing, and giving up after 30 s
+  if (CALL.st === 'in' || CALL.st === 'out') {
+    if (now > CALL.until) { if (CALL.st === 'out') { sendCall?.({ k: 'end' }, CALL.id); callReset('No answer.'); } else callEnd('no'); }
+    else if (now > CALL.ring) {
+      CALL.ring = now + (CALL.st === 'in' ? 1400 : 2600);
+      if (ac) { const t = ac.currentTime, v = CALL.st === 'in' ? 0.09 : 0.035; tone('sine', 880, 880, t, 0.18, v); tone('sine', 1100, 1100, t + 0.22, 0.18, v); if (CALL.st === 'in') { tone('sine', 880, 880, t + 0.5, 0.18, v); tone('sine', 1100, 1100, t + 0.72, 0.18, v); } }
+      if (CALL.st === 'in') pulse(h0, 0.8, 300);
+    }
+  }
+  if ((WATCH.redraw -= dt) <= 0) { WATCH.redraw = 1; if (CALL.st === 'on' || meMonster) drawWrist(); }
+  if (updPanel) updPanel.material.opacity = 0.82 + Math.sin(now/180)*0.18;
+}
+// vanillas: grab one with GRIP and let go of it at your backpack (over your shoulder, or wherever you put the bag down)
+const coinGrip = [false, false], coinHeld = [null, null];
+function coinGone(c, now) { c.on = false; c.m.visible = false; c.hand = -1; c.free = false; c.m.position.copy(c.p); c.m.rotation.set(0, 0, 0); c.next = now + 45000 + Math.random()*90000; }
+function bagCoin(c, now) {
+  coinGone(c, now);
+  coins += 3; saveProgress(); drawWrist(); pcDraw(); if (accReady) drawAcc(); if (!isSafe(c.p)) objEvent('coin');
+  for (let k = 0; k < 18; k++) emit(BAG.g.position, '#ffd24a', 1.2, 0.6, 2);
+  for (const h of hands) pulse(h, 0.5, 40);
+  if (ac) { const t = ac.currentTime; tone('triangle', 1320, 1500, t, 0.12, 0.12); tone('triangle', 1760, 2100, t + 0.08, 0.22, 0.1); }
+  flash('+3 vanillas in your backpack  (' + coins + ')', 'rgba(110,80,10,.85)');
+}
 function coinTick(dt) {
-  const now = performance.now();
+  const now = performance.now(), can = !!mode && !dead && !meMonster;
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i], g = can && gripOf(h) && !armGone(h) && !handLoot[i] && BAG.hand !== i && hamHand !== i;
+    if (g && !coinGrip[i] && !coinHeld[i]) {
+      let best = null, bd = 0.16;
+      for (const c of coinList) if (c.on && c.hand < 0) { const d = h.last.distanceTo(c.m.position); if (d < bd) { bd = d; best = c; } }
+      if (best) { best.hand = i; best.free = false; coinHeld[i] = best; pulse(h, 0.4, 40); if (ac) tone('triangle', 1320, 1500, ac.currentTime, 0.08, 0.06); }
+    }
+    if (!g && coinHeld[i]) {
+      const c = coinHeld[i]; coinHeld[i] = null; c.hand = -1;
+      if (can && c.m.position.distanceTo(BAG.g.position) < BAG_REACH + 0.05) bagCoin(c, now);
+      else { c.free = true; c.vy = 0; c.gone = now + 60000; }   // dropped: it falls, and you can pick it up again
+    }
+    coinGrip[i] = g;
+  }
   for (const c of coinList) {
     if (!c.on) {
       if (now > c.next) { if (Math.random() < 0.5) { c.on = true; c.m.visible = true; } c.next = now + 40000 + Math.random()*80000; }
       continue;
     }
-    c.spin += dt*2.2; c.m.rotation.y = c.spin; c.m.position.y = c.p.y + Math.sin(c.spin*1.3)*0.012;
-    if (!mode || dead) continue;
-    if (hands.some(h => h.last.distanceTo(c.m.position) < 0.13) || eyeH.distanceTo(c.m.position) < 0.3) {
-      c.on = false; c.m.visible = false; c.next = now + 45000 + Math.random()*90000;
-      coins += 3; saveProgress(); drawWrist(); pcDraw(); if (!isSafe(c.m.position)) objEvent('coin');
-      for (let k = 0; k < 18; k++) emit(c.m.position, '#ffd24a', 1.2, 0.6, 2);
-      for (const h of hands) pulse(h, 0.5, 40);
-      if (ac) { const t = ac.currentTime; tone('triangle', 1320, 1500, t, 0.12, 0.12); tone('triangle', 1760, 2100, t + 0.08, 0.22, 0.1); }
-      flash('+3 coins  (' + coins + ')', 'rgba(110,80,10,.85)');
+    if (c.hand >= 0) {
+      if (!can) { coinHeld[c.hand] = null; c.hand = -1; c.free = true; c.vy = 0; c.gone = now + 60000; }
+      else { c.m.position.copy(hands[c.hand].last); c.spin += dt*4; c.m.rotation.set(0, c.spin, 0); continue; }
     }
+    if (c.free) {
+      const floor = groundAt(c.m.position.x, c.m.position.z, c.m.position.y + 0.3) + 0.007;
+      if (c.m.position.y > floor + 0.001) { c.vy -= 9.8*dt; c.m.position.y = Math.max(floor, c.m.position.y + c.vy*dt); }
+      else c.m.rotation.set(Math.PI/2, 0, c.spin);
+      if (now > c.gone) coinGone(c, now);
+      continue;
+    }
+    c.spin += dt*2.2; c.m.rotation.y = c.spin; c.m.position.y = c.p.y + Math.sin(c.spin*1.3)*0.012;
   }
 }
 // the dummy on the stand by the computer wears your colour and your cosmetic
@@ -2030,7 +2184,7 @@ function drawAccItem(it) {
   x.font = '800 30px Nunito, sans-serif'; x.fillStyle = own ? '#2a8a3a' : '#9a6a00';
   const lockd = C.lv && myLevel < C.lv && !own;
   if (lockd) { x.fillStyle = '#7a2aff'; x.font = '800 24px Nunito, sans-serif'; x.fillText('ANOMALY STAGE ONLY', 128, 90); }
-  else x.fillText(own ? (on ? 'WEARING' : 'OWNED') : C.c + ' COINS', 128, 90);
+  else x.fillText(own ? (on ? 'WEARING' : 'OWNED') : C.c + ' VANILLAS', 128, 90);
   it.cardT.needsUpdate = true;
   x = it.btnC.getContext('2d');
   let bg, fg = '#111', t;
@@ -2059,7 +2213,7 @@ function accPress(it, h) {
     if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900);
   } else if (coins < C.c) {
     it.deny = now + 1500; it.armed = 0;
-    flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' coins. You have ' + coins + '.', 'rgba(120,20,20,.9)');
+    flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' vanillas. You have ' + coins + '.', 'rgba(120,20,20,.9)');
     if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900);
   } else if (it.armed > now) {
     coins -= C.c; owned.add(it.ci); myHat = it.ci; it.armed = 0; drawWrist();
@@ -2069,7 +2223,7 @@ function accPress(it, h) {
   } else {
     for (const o of ACC.items) o.armed = 0;
     it.armed = now + 3000;
-    flash('Press again to buy the ' + C.n.toLowerCase() + ' for ' + C.c + ' coins', 'rgba(150,110,10,.92)');
+    flash('Press again to buy the ' + C.n.toLowerCase() + ' for ' + C.c + ' vanillas', 'rgba(150,110,10,.92)');
   }
   wearMine();
 }
@@ -2084,7 +2238,7 @@ function accTick(dt) {
     it.holder.rotation.y = t*0.6 + it.ph;
     // pressing: a hand has to come off the button before it can press it again
     for (let i = 0; i < 2; i++) {
-      const h = hands[i], d = h.last.distanceTo(it.rest);
+      const h = hands[i], d = h.tip.distanceTo(it.rest);
       const inside = mode && !dead && d < 0.085;
       if (inside && !it.inside[i] && now > it.cool) { it.cool = now + 350; accPress(it, h); it.pressT = now; }
       it.inside[i] = inside;
@@ -2151,7 +2305,7 @@ function drawMut(now) {
   x.fillStyle = 'rgba(220,210,240,.6)'; x.font = '700 20px "Courier New", monospace';
   x.fillText('SECRET ROOMS ' + foundSecrets.size + '/' + SECRETS.length + '   ARTIFACTS ' + artsFound + '   ESCAPE +40  DIVE +25  OUTLAST +60', 60, y);
   x.textAlign = 'center'; x.fillStyle = '#ffd24a'; x.font = '800 34px Nunito, sans-serif';
-  x.fillText(max ? 'FULLY MUTATED' : 'NEXT LEVEL: ' + buyCost() + ' COINS   ·   YOU HAVE ' + coins, W/2, H - 44);
+  x.fillText(max ? 'FULLY MUTATED' : 'NEXT LEVEL: ' + buyCost() + ' VANILLAS   ·   YOU HAVE ' + coins, W/2, H - 44);
   MUT.t.needsUpdate = true;
   const b = MUT.bc.getContext('2d'); let bg, fg = '#111', tx;
   if (max) { bg = '#3a3442'; fg = '#aaa'; tx = 'MAX LEVEL'; }
@@ -2165,16 +2319,16 @@ function mutPress(h, now) {
   pulse(h, 0.6, 50);
   const lv = levelOf(totalXP), cost = buyCost();
   if (lv.L >= MAX_LEVEL) { flash('You can\'t mutate any further.', 'rgba(70,20,110,.92)'); return; }
-  if (coins < cost) { MUT.deny = now + 1500; MUT.armed = 0; flash('The next level costs ' + cost + ' coins. You have ' + coins + '.', 'rgba(120,20,20,.9)'); return; }
-  if (MUT.armed < now) { MUT.armed = now + 4000; flash('Press again to buy the rest of LV ' + lv.L + ' for ' + cost + ' coins', 'rgba(150,110,10,.92)'); return; }
+  if (coins < cost) { MUT.deny = now + 1500; MUT.armed = 0; flash('The next level costs ' + cost + ' vanillas. You have ' + coins + '.', 'rgba(120,20,20,.9)'); return; }
+  if (MUT.armed < now) { MUT.armed = now + 4000; flash('Press again to buy the rest of LV ' + lv.L + ' for ' + cost + ' vanillas', 'rgba(150,110,10,.92)'); return; }
   MUT.armed = 0; coins -= cost; saveProgress(); if (accReady) drawAcc();
-  gainXP(lv.need - lv.into, 'BOUGHT WITH COINS'); pulse(h, 1, 200);
+  gainXP(lv.need - lv.into, 'BOUGHT WITH VANILLAS'); pulse(h, 1, 200);
   for (let i = 0; i < 30; i++) emit(MUT.rest, ['#c878ff', '#ffffff', '#ffd24a'][i % 3], 2, 1.2, 2);
   MUT.want = '';
 }
 function mutBoardTick(now) {
   for (let i = 0; i < 2; i++) {
-    const h = hands[i], inside = mode && !dead && h.last.distanceTo(MUT.rest) < 0.11;
+    const h = hands[i], inside = mode && !dead && h.tip.distanceTo(MUT.rest) < 0.11;
     if (inside && !MUT.inside[i] && now > MUT.cool) { MUT.cool = now + 350; mutPress(h, now); MUT.pressT = now; }
     MUT.inside[i] = inside;
   }
@@ -4024,9 +4178,9 @@ function monMenuTick(dt) {
   if (now < M.cool) return;
   M.g.updateMatrixWorld(true);
   for (const h of hands) {
-    if (h.last.distanceTo(M.close.getWorldPosition(mmW)) < 0.07) { M.cool = now + 600; M.g.visible = false; pcClick(); return; }
+    if (h.tip.distanceTo(M.close.getWorldPosition(mmW)) < 0.07) { M.cool = now + 600; M.g.visible = false; pcClick(); return; }
     for (const C of M.cards) {
-      if (h.last.distanceTo(C.btn.getWorldPosition(mmW)) > 0.11) continue;
+      if (h.tip.distanceTo(C.btn.getWorldPosition(mmW)) > 0.11) continue;
       M.cool = now + 1200; pulse(h, 0.7, 60); pcClick();
       C.btn.position.z = 0.01; setTimeout(() => { C.btn.position.z = 0.02; }, 150);
       if (myLevel < C.M.lv) {
@@ -4069,7 +4223,7 @@ function pedestalTick(dt) {
     if (aloneT > 3) { aloneT = 0; if (holdV) dropVictim(false); endMonster(); flash('Everyone else left, so your turn as the monster ended.', 'rgba(60,20,20,.9)'); }
   } else aloneT = 0;
   if (!mode || dead || meMonster) return;
-  for (const h of hands) if (h.last.distanceTo(playButton.position) < 0.09 && performance.now() > playCool) {
+  for (const h of hands) if (h.tip.distanceTo(playButton.position) < 0.09 && performance.now() > playCool) {
     playCool = performance.now() + 1500;
     playButton.position.x -= 0.008; setTimeout(() => { playButton.position.x += 0.008; }, 150);
     pulse(h, 0.7, 60); pcClick();
@@ -4168,6 +4322,7 @@ async function connect(roomName) {
     let getOwn; [sendOwn, getOwn] = action('own'); getOwn((d, id) => onOwn(d, id));
     let getAdm; [sendAdm, getAdm] = action('adm'); getAdm((d, id) => onAdm(d, id));
     let getStaff; [sendStaff, getStaff] = action('staff'); getStaff((d, id) => onStaff(d, id));
+    let getCall; [sendCall, getCall] = action('call'); getCall((d, id) => onCall(d, id));
     let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; });
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
@@ -4235,7 +4390,7 @@ function netTick(dt) {
 const boardCanvas = document.createElement('canvas'); boardCanvas.width = 1024; boardCanvas.height = 576;
 const boardTex = new THREE.CanvasTexture(boardCanvas);
 const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.475), new THREE.MeshBasicMaterial({ map: boardTex }));
-board.position.set(4.98, 2.3, -26.25); board.rotation.y = -Math.PI/2; scene.add(board);
+board.position.set(9.48, 2.3, -26.25); board.rotation.y = -Math.PI/2; scene.add(board);
 let roomName = '';
 function refreshBoard() {
   const x = boardCanvas.getContext('2d');
@@ -4376,7 +4531,7 @@ function applyAdm(d, from, rank = 'owner') {
         if (!ok) return;
         adminCert = { e: E, cs }; store('cc_admin', JSON.stringify(adminCert)); isAdmin = true;
         announceStaff(); refreshBoard();
-        flash('The owner made you an ADMIN! Hold B and Y to open the admin menu. The staff room is upstairs, above the safe store.', OWN_BG);
+        flash('The owner made you an ADMIN! Press Y to open the admin menu on your hand. The staff room is through the vent at the back of the safe store.', OWN_BG);
       });
       break;
     }
@@ -4429,7 +4584,7 @@ function flyStep(dt) {
   rig.updateMatrixWorld(true); resyncBody();
 }
 
-// ---------- the owner menu: hold B and Y together for a second. Touch a button to press it ----------
+// ---------- the owner menu: press Y and it opens on your left hand. Touch a button with your right index finger ----------
 const modMenu = (() => {
   const c = document.createElement('canvas'); c.width = 900; c.height = 700;
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -4512,11 +4667,18 @@ function drawModMenu() {
   }
   M.tex.needsUpdate = true;
 }
+// it floats just above your left hand, a bit to the right, facing you (half size: 45 x 35 cm)
+const mmR = new V3();
+function placeModMenu() {
+  const M = modMenu;
+  headWorld(tA); camera.getWorldDirection(tB); mmR.crossVectors(tB, Y_UP); if (mmR.lengthSq() < 1e-6) mmR.set(1, 0, 0); mmR.normalize();
+  M.g.scale.setScalar(0.5);
+  M.g.position.copy(hands[0].last).addScaledVector(Y_UP, 0.2).addScaledVector(mmR, 0.16);
+  M.g.lookAt(tA);
+}
 function openModMenu() {
   const M = modMenu;
-  headWorld(tA); camera.getWorldDirection(tB); tB.y = 0; if (tB.lengthSq() < 1e-6) tB.set(0, 0, -1); tB.normalize();
-  M.g.position.set(tA.x + tB.x*0.55, tA.y - 0.2, tA.z + tB.z*0.55);
-  M.g.rotation.set(-0.25, Math.atan2(-tB.x, -tB.z), 0, 'YXZ');
+  placeModMenu();
   M.g.visible = true; M.cool = performance.now() + 600; M.hover = -1; drawModMenu();
 }
 // ---------- admins: the owner can make other players admins ----------
@@ -4552,20 +4714,22 @@ async function onStaff(d, id) {
 }
 
 // ---------- the staff room's door, sign, lamp, and the kick hammer on its rack ----------
-const staffDoorMat = new THREE.MeshLambertMaterial({ color: '#2a2f38', emissive: '#0a0d12', transparent: true, opacity: 1 });
-const staffDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 0.12), staffDoorMat);
-staffDoorMesh.position.set(0, UP + 1.5, -MZ - 0.25); scene.add(staffDoorMesh);
+const ventTex = canvasTex(128, 128, (x, w, h) => { x.fillStyle = '#5a6068'; x.fillRect(0, 0, w, h); x.fillStyle = '#101214'; for (let y = 12; y < h - 8; y += 15) x.fillRect(10, y, w - 20, 8); x.strokeStyle = '#8a929c'; x.lineWidth = 8; x.strokeRect(4, 4, w - 8, h - 8); });
+const staffDoorMat = new THREE.MeshLambertMaterial({ map: ventTex, transparent: true, opacity: 1 });
+const staffDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 0.06), staffDoorMat);
+staffDoorMesh.position.set(7.05, 0.6, -29.98); scene.add(staffDoorMesh);
 const staffLed = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff2020' }));   // green if you can go in
-staffLed.position.set(1.3, UP + 1.5, -MZ + 0.04); scene.add(staffLed);
-storeLamps.push(new V3(0, UP + 3.8, -26.25));   // one of the moving store lamps lights it when you're near
+staffLed.position.set(7.05, 1.32, -29.97); scene.add(staffLed);
+storeLamps.push(new V3(6.25, 2.6, -32.85));   // one of the moving store lamps lights it when you're near
 {
   const tube = new THREE.MeshBasicMaterial({ color: '#fff3d6' });
-  for (const z of [-24.6, -27.9]) { const t = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 0.22), tube); t.position.set(0, UP + 4.47, z); scene.add(t); }
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.4), new THREE.MeshLambertMaterial({ color: '#3a1420' })); rug.rotation.x = -Math.PI/2; rug.position.set(-0.6, UP + 0.012, -26.4); scene.add(rug);
+  for (const z of [-31.8, -34.0]) { const t = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 0.22), tube); t.position.set(6.25, 2.97, z); scene.add(t); }
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.4), new THREE.MeshLambertMaterial({ color: '#3a1420' })); rug.rotation.x = -Math.PI/2; rug.position.set(6.0, 0.012, -32.7); scene.add(rug);
   const plate = (w, h, cw, ch, draw, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(cw, ch, draw) })); m.position.set(x, y, z); scene.add(m); return m; };
-  plate(2.4, 0.6, 512, 128, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.strokeStyle = '#ffd34a'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6); x.fillStyle = '#ffd34a'; x.font = '900 64px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STAFF ROOM', w/2, h/2 + 3); }, 0, UP + 3.0, -29.98);
-  const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.05), new THREE.MeshLambertMaterial({ color: '#3a2a1c' })); board.position.set(0, UP + 1.45, -29.97); scene.add(board);
-  plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.fillText('KICK HAMMER', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('GRIP TO TAKE IT. HIT A PLAYER TO KICK THEM.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 0, UP + 1.0, -29.98);
+  plate(2.4, 0.6, 512, 128, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.strokeStyle = '#ffd34a'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6); x.fillStyle = '#ffd34a'; x.font = '900 64px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STAFF ROOM', w/2, h/2 + 3); }, 6.9, 2.3, -35.28);
+  plate(0.8, 0.2, 256, 64, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STAFF ONLY', w/2, h/2 + 2); }, 7.05, 1.52, -29.98);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.05), new THREE.MeshLambertMaterial({ color: '#3a2a1c' })); board.position.set(4.6, 1.45, -35.27); scene.add(board);
+  plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.fillText('KICK HAMMER', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('GRIP TO TAKE IT. HIT A PLAYER TO KICK THEM.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 4.6, 1.0, -35.28);
 }
 // the hammer, built facing the way a hand's mesh does: the handle runs along -Y (where the controller points),
 // the head's long side along Z (up and down when you hold it out in front of you)
@@ -4579,7 +4743,7 @@ function makeHammer() {
   for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.035, 14), gold); f.rotation.x = Math.PI/2; f.position.set(0, -0.5, s*0.165); g.add(f); }
   return g;
 }
-const HAMMER_REST = new V3(0, UP + 1.45, -29.82);
+const HAMMER_REST = new V3(4.6, 1.45, -35.13);
 const HAMMER_REST_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0)));   // hanging on the rack, head upright
 const myHammer = makeHammer(); scene.add(myHammer);
 const hamPrev = new V3(), hamHead = new V3(), hamGrip = [false, false];
@@ -4632,16 +4796,15 @@ const mmL = new V3();
 function modMenuTick(dt) {
   const M = modMenu, now = performance.now();
   if (!(isOwner || isAdmin) || !mode) { M.g.visible = false; return; }
-  const by = hands.every(h => h.gp?.buttons?.[5]?.pressed);   // B and Y
-  M.hold = by ? M.hold + dt : 0;
-  if (M.hold > 1 && !M.held) { M.held = true; if (M.g.visible) M.g.visible = false; else openModMenu(); }
-  if (!by) M.held = false;
+  const y = !!hands[0].gp?.buttons?.[5]?.pressed;   // Y opens it and closes it
+  if (y && !M.held) { if (M.g.visible) M.g.visible = false; else openModMenu(); }
+  M.held = y;
   if (!M.g.visible) return;
-  headWorld(tA); if (tA.distanceTo(M.g.position) > 4) { M.g.visible = false; return; }   // walked (or flew) away from it
+  placeModMenu();
   M.g.updateMatrixWorld(true);
   let hov = -1, press = null;
-  for (const h of hands) {
-    mmL.copy(h.last); M.g.worldToLocal(mmL);
+  for (const h of [hands[1]]) {   // pressed with your right index finger
+    mmL.copy(h.tip); M.g.worldToLocal(mmL);
     if (Math.abs(mmL.x) > 0.45 || Math.abs(mmL.y) > 0.35 || mmL.z > 0.12 || mmL.z < -0.1) continue;
     const px = (mmL.x + 0.45)*1000, py = (0.35 - mmL.y)*1000;
     const i = M.btns.findIndex(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
@@ -4843,12 +5006,13 @@ function attachVoice(id, stream) {
   pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 1.2; pan.maxDistance = 40; pan.rolloffFactor = 1.1;
   const g = ac.createGain(); g.gain.value = 1.8;
   const an = ac.createAnalyser(); an.fftSize = 256;
-  src.connect(an); src.connect(pan).connect(g).connect(ac.destination);
-  p.voice = { el, src, pan, g, an, buf: new Uint8Array(256), level: 0 };
+  const cg = ac.createGain(); cg.gain.value = 0;   // on a call: straight to your ears, wherever they are
+  src.connect(an); src.connect(pan).connect(g).connect(ac.destination); src.connect(cg).connect(ac.destination);
+  p.voice = { el, src, pan, g, cg, an, buf: new Uint8Array(256), level: 0 };
 }
 function detachVoice(p) {
   if (!p.voice) return;
-  try { p.voice.src.disconnect(); p.voice.pan.disconnect(); p.voice.g.disconnect(); } catch(e) {}
+  try { p.voice.src.disconnect(); p.voice.pan.disconnect(); p.voice.g.disconnect(); p.voice.cg.disconnect(); } catch(e) {}
   p.voice.el.srcObject = null; p.voice = null;
 }
 function setAudioPos(node, x, y, z) {
@@ -4874,6 +5038,7 @@ function voiceTick() {
   for (const p of peers.values()) {
     const v = p.voice; if (!v) continue;
     v.g.gain.value = ADM.muted.has(p.id) ? 0 : 1.8;   // the owner muted them
+    v.cg.gain.value = CALL.st === 'on' && CALL.id === p.id && !ADM.muted.has(p.id) ? 1.5 : 0;
     setAudioPos(v.pan, p.avatar.position.x, p.avatar.position.y, p.avatar.position.z);
     // light up the name tag while someone is talking
     v.an.getByteTimeDomainData(v.buf);
@@ -5044,7 +5209,7 @@ let roomChain = Promise.resolve();
 function goRoom(key, shown) { roomChain = roomChain.then(() => goRoomNow(key, shown)).catch(() => {}); return roomChain; }
 async function goRoomNow(key, shown) {
   const old = room; room = null;
-  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendBem = sendRip = sendSplit = sendOwn = sendAdm = sendStaff = sendTool = null; addStreamTo = removeStreamAll = null;
+  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendBem = sendRip = sendSplit = sendOwn = sendAdm = sendStaff = sendTool = sendCall = null; addStreamTo = removeStreamAll = null;
   ADM.lurkOff = false; ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
   try { await old?.leave?.(); } catch(e) {}
   for (const id of [...peers.keys()]) removePeer(id);
@@ -5154,8 +5319,8 @@ function pcTick(dt) {
   const now = performance.now();
   for (const h of hands) {
     let hit = null;
-    if (mode && h.last.y > DESK.top - 0.01 && h.last.y < DESK.top + 0.085) {
-      for (const k of keys) if (Math.abs(h.last.x - k.x) < k.w/2 + 0.01 && Math.abs(h.last.z - k.z) < KEY_D/2 + 0.008) { hit = k; break; }
+    if (mode && h.tip.y > DESK.top - 0.1 && h.tip.y < DESK.top + 0.05) {
+      for (const k of keys) if (Math.abs(h.tip.x - k.x) < k.w/2 + 0.01 && Math.abs(h.tip.z - k.z) < KEY_D/2 + 0.008) { hit = k; break; }
     }
     if (hit && hit !== h.key && now > (h.keyCool || 0)) {
       h.keyCool = now + 220; hit.down = now + 140;
@@ -5217,7 +5382,7 @@ $('ver').addEventListener('click', async e => {
   const k = prompt(isOwner ? 'You are the owner on this device. Type LOGOUT to remove the owner key from it.' : 'Owner key:');
   if (!k) return;
   if (isOwner && k.trim().toUpperCase() === 'LOGOUT') { store('cc_owner', ''); isOwner = false; ownerSeed = null; refreshBoard(); alert('Owner key removed from this device.'); return; }
-  alert(await ownerLogin(k) ? 'Owner key accepted. In VR, hold B and Y together for a second to open the owner menu.' : 'That key is not right.');
+  alert(await ownerLogin(k) ? 'Owner key accepted. In VR, press Y to open the owner menu on your hand. The staff room is through the vent at the back of the safe store.' : 'That key is not right.');
 });
 $('splash').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enterVR(); } });
 // arriving from another VR page: the browser may let us go straight in with no tap
@@ -5581,7 +5746,7 @@ function sellLoot(L) {
   for (let k = 0; k < 40; k++) emit(L.g.position, k % 2 ? '#ffd24a' : '#7dff5a', 1.8, 1, 2);
   for (const h of hands) pulse(h, 0.8, 150);
   if (ac) { const t = ac.currentTime; tone('square', 1800, 1800, t, 0.06, 0.06, 4000); tone('triangle', 2600, 2600, t + 0.07, 0.35, 0.09); jingle(); }   // ka-ching
-  flash('SOLD THE ' + T.n + '  +' + T.v + ' coins  (' + coins + ')', 'rgba(150,110,10,.94)');
+  flash('SOLD THE ' + T.n + '  +' + T.v + ' vanillas  (' + coins + ')', 'rgba(150,110,10,.94)');
   lootHome(L, 60000 + Math.random()*60000);
 }
 function lootTick(dt) {
@@ -5614,7 +5779,7 @@ function lootTick(dt) {
     }
     lootGripWas[i] = grip;
   }
-  bagTick(can, now);
+  bagTick(can, now, dt);
   for (const L of loot) {
     if (!L.on) { if (now > L.next) placeLoot(L); continue; }
     if (L.inBag) continue;
@@ -5651,7 +5816,7 @@ function makeBackpack() {
   for (const x of [-0.08, 0.08]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.36, 0.02), dark); s.position.set(x, 0, -0.08); g.add(s); }   // the straps
   return g;
 }
-const BAG = { g: makeBackpack(), items: [], hand: -1, gripWas: [false, false] };
+const BAG = { g: makeBackpack(), items: [], hand: -1, gripWas: [false, false], down: false, vy: 0, told: false };
 BAG.g.visible = false; scene.add(BAG.g);
 BAG.tag = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const t = new THREE.CanvasTexture(c);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(0.3, 0.075, 1); s.position.y = 0.3; s.visible = false; BAG.g.add(s); return { c, t, s }; })();
@@ -5661,14 +5826,14 @@ function drawBagTag() {
   if (!BAG.items.length) { BAG.tag.s.visible = false; return; }
   x.fillStyle = '#ffd24a'; x.beginPath(); x.roundRect(4, 6, 248, 52, 14); x.fill();
   x.fillStyle = '#3a2800'; x.font = '900 32px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(BAG.items.length + '/' + BAG_MAX + '  $' + bagValue(), 128, 34); BAG.tag.t.needsUpdate = true; BAG.tag.s.visible = true;
+  x.fillText(BAG.items.length + '/' + BAG_MAX + '  ' + bagValue() + ' V', 128, 34); BAG.tag.t.needsUpdate = true; BAG.tag.s.visible = true;
 }
 function bagLoot(L) {
   if (BAG.items.length >= BAG_MAX) { flash('Your backpack is full (' + BAG_MAX + ' things). Take it to a safe zone!', 'rgba(120,70,10,.92)'); return; }
   L.inBag = true; L.g.visible = false; L.hand = -1; BAG.items.push(L);
   for (const h of hands) pulse(h, 0.6, 80);
   squelch(0.15); drawBagTag();
-  flash('In your backpack: ' + BAG.items.length + '/' + BAG_MAX + ' worth $' + bagValue() + '. Get to a safe zone to cash in.', 'rgba(60,80,20,.92)');
+  flash('In your backpack: ' + BAG.items.length + '/' + BAG_MAX + ' worth ' + bagValue() + ' vanillas. Get to a safe zone to cash in.', 'rgba(60,80,20,.92)');
 }
 function sellBag() {
   const n = BAG.items.length, v = bagValue();
@@ -5677,37 +5842,55 @@ function sellBag() {
   BAG.items = []; drawBagTag();
   for (let k = 0; k < 50; k++) emit(BAG.g.position, k % 2 ? '#ffd24a' : '#7dff5a', 1.8, 1, 2);
   for (const h of hands) pulse(h, 0.8, 200);
-  flash('BACKPACK CASHED IN: ' + n + (n > 1 ? ' things' : ' thing') + '  +' + v + ' coins  (' + coins + ')', 'rgba(150,110,10,.94)');
+  flash('BACKPACK CASHED IN: ' + n + (n > 1 ? ' things' : ' thing') + '  +' + v + ' vanillas  (' + coins + ')', 'rgba(150,110,10,.94)');
 }
-const bagFwd = new V3(), bagHead = new V3();
-function bagTick(can, now) {
+const bagFwd = new V3(), bagHead = new V3(), bagSh = new V3(), bagTo = new V3();
+function bagTick(can, now, dt = 1/60) {
   BAG.g.visible = !!mode && !meMonster;
   headWorld(bagHead); camera.getWorldDirection(bagFwd); bagFwd.y = 0; if (bagFwd.lengthSq() < 1e-6) bagFwd.set(0, 0, -1); bagFwd.normalize();
   const yaw = Math.atan2(-bagFwd.x, -bagFwd.z);
-  // taking it off / putting it back on
+  // taking it off: reach back over your shoulder and GRIP. Let go and it's put down right there; grip it to pick it up
+  // again, and let go of it back over your shoulder to wear it.
+  bagSh.set(bagHead.x - bagFwd.x*0.16, bagHead.y - 0.1, bagHead.z - bagFwd.z*0.16);   // just behind your neck
+  const overShoulder = h => h.last.distanceTo(bagSh) < 0.3 && bagTo.copy(h.last).sub(bagHead).dot(bagFwd) < 0.04;
   for (let i = 0; i < 2; i++) {
-    const h = hands[i], g = can && gripOf(h) && !armGone(h) && !handLoot[i];
-    if (g && !BAG.gripWas[i] && BAG.hand < 0 && h.last.distanceTo(BAG.g.position) < BAG_REACH) { BAG.hand = i; pulse(h, 0.7, 80); }
-    if (!g && BAG.hand === i) { BAG.hand = -1; pulse(h, 0.4, 50); }
+    const h = hands[i], g = can && gripOf(h) && !armGone(h) && !handLoot[i] && !coinHeld[i] && hamHand !== i;
+    if (g && !BAG.gripWas[i] && BAG.hand < 0 && (BAG.down ? h.last.distanceTo(BAG.g.position) < 0.3 : overShoulder(h))) { BAG.hand = i; pulse(h, 0.7, 80); }
+    if (!g && BAG.hand === i) {
+      BAG.hand = -1; pulse(h, 0.4, 50);
+      if (overShoulder(h)) BAG.down = false;
+      else {
+        BAG.down = true; BAG.vy = 0;
+        if (!BAG.told) { BAG.told = true; flash('Backpack put down. GRIP it to pick it up again; let go of it over your shoulder to wear it.', 'rgba(60,80,20,.92)'); }
+      }
+    }
     BAG.gripWas[i] = g;
   }
-  if (!can && BAG.hand >= 0) BAG.hand = -1;
+  if (!can) { BAG.hand = -1; if (!mode || meMonster) BAG.down = false; }
+  if (BAG.down && BAG.g.position.distanceTo(bagHead) > 60) BAG.down = false;   // left far behind: it finds its way back to you
   if (BAG.hand >= 0) {                     // in your hand, hanging by its top strap
     BAG.g.position.copy(hands[BAG.hand].last); BAG.g.position.y -= 0.2; BAG.g.rotation.set(0, yaw, 0);
+  } else if (BAG.down) {                   // put down: it drops to the floor and stays there
+    const floor = groundAt(BAG.g.position.x, BAG.g.position.z, BAG.g.position.y + 0.3) + 0.17;
+    if (BAG.g.position.y > floor + 0.001) { BAG.vy -= 9.8*dt; BAG.g.position.y = Math.max(floor, BAG.g.position.y + BAG.vy*dt); } else BAG.vy = 0;
+    BAG.g.rotation.x = 0; BAG.g.rotation.z = 0;
   } else {                                 // on your back, between your shoulders
     BAG.g.position.set(bagHead.x - bagFwd.x*0.24, bagHead.y - 0.45, bagHead.z - bagFwd.z*0.24); BAG.g.rotation.set(0.08, yaw, 0);
   }
   if (!BAG.items.length) return;
-  if (dead) {                              // caught with a full bag: it all spills out and goes back to the stores
+  if (dead && !BAG.down) {                 // caught with a full bag: it all spills out and goes back to the stores
     for (const L of BAG.items) { L.inBag = false; L.g.visible = true; lootHome(L, 30000); }
     BAG.items = []; drawBagTag(); return;
   }
-  if (mode && !meMonster && (isSafe(bagHead) || isSafe(BAG.g.position))) sellBag();
+  if (mode && !meMonster && ((!BAG.down && isSafe(bagHead)) || isSafe(BAG.g.position))) sellBag();
 }
 
 const wristYaw = new THREE.Quaternion(), wrV = [new V3(), new V3()];
 const clock = new THREE.Clock();
-let pickTimer = 0, wasSafe = true;
+let pickTimer = 0, wasSafe = true, outT = 0;
+// everywhere a player can really be: the mall and its stores, the staff room, and the secret rooms
+const inMall = v => (Math.abs(v.x) < MX + 0.4 && Math.abs(v.z) < MZ + SD + 0.9 && v.y > -0.8 && v.y < TOP + 0.6)
+  || [STAFF_AREA, ...SECRETS].some(S => v.x > S.x0 - 0.6 && v.x < S.x1 + 0.6 && v.z > S.z0 - 0.6 && v.z < S.z1 + 0.6 && v.y > -0.8 && v.y < S.top + 0.6);
 // If anything in a frame ever throws, keep the game running (and still draw the frame) instead of freezing,
 // and say what went wrong once, so it can be reported
 // Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
@@ -5725,9 +5908,20 @@ async function checkUpdate() {
   } catch (e) {}
 }
 // In VR: nobody gets thrown out mid-game. A notice keeps coming back until they restart; leaving VR loads the new version.
+let updPanel = null;
 function updateNotice() {
-  const say = () => { if (!renderer.xr.isPresenting) return; flash('UPDATE REQUIRED: restart the game to get the new version.', 'rgba(20,90,40,.94)'); setTimeout(say, 20000); };
-  say();
+  if (updPanel) return;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 300;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffd400'; x.beginPath(); x.roundRect(6, 6, 1012, 288, 40); x.fill();
+  x.strokeStyle = '#d01010'; x.lineWidth = 16; x.beginPath(); x.roundRect(14, 14, 996, 272, 34); x.stroke();
+  x.fillStyle = '#d01010'; x.font = '900 104px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('UPDATE READY!', 512, 104);
+  x.fillStyle = '#1a1000'; x.font = '900 46px Nunito, sans-serif'; x.fillText('QUIT THE GAME AND OPEN IT AGAIN', 512, 196); x.font = '800 36px Nunito, sans-serif'; x.fillText('to get the new version', 512, 248);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  updPanel = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.164), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false }));
+  updPanel.renderOrder = 9999; updPanel.position.set(0, 0.2, -0.85); camera.add(updPanel);   // stays in view until you quit
+  if (ac) { const s = ac.currentTime; tone('square', 660, 660, s, 0.15, 0.08, 2000); tone('square', 880, 880, s + 0.2, 0.25, 0.08, 2000); }
+  for (const h of hands) pulse(h, 1, 300);
 }
 setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 45000);
 renderer.xr.addEventListener('sessionend', () => { if (updateReady) location.reload(); });
@@ -5741,10 +5935,20 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1/30);
   if (mode === 'vr' && !dead) { stepVR(dt); turnTick(dt); }
   else { rig.rotation.y += dt*0.05; }
-  // last safe spot, so a fall through the map puts you back where you were instead of the void
-  if (mode && !dead && !meMonster) {
-    if (hands.some(h => h.wasTouch) && rig.position.y > -0.5 && rig.position.y < 12) { goodT.t += dt; if (goodT.t > 0.3) { goodT.t = 0; lastGood.copy(rig.position); goodT.ok = true; } }
-    if (rig.position.y < -2 && goodT.ok) { rig.position.copy(lastGood); rig.updateMatrixWorld(true); resyncBody(); }
+  // last good spot: if you ever end up outside the mall (through a wall, the floor or the roof), you're put back there
+  if (mode && !dead) {
+    headWorld(tA); const inMap = inMall(tA);
+    if (inMap && hands.some(h => h.wasTouch) && rig.position.y > -0.5 && rig.position.y < 12) { goodT.t += dt; if (goodT.t > 0.3) { goodT.t = 0; lastGood.copy(rig.position); goodT.ok = true; } }
+    if (!inMap || rig.position.y < -2) {
+      if ((outT += dt) > 0.05) {
+        outT = 0;
+        if (goodT.ok && !(meMonster && isSafe(lastGood))) { rig.position.copy(lastGood); rig.updateMatrixWorld(true); resyncBody(); }
+        else if (meMonster) { teleportHead(0, 1.5, 2); resyncBody(); }
+        else respawn();
+        headWorld(tA); if (!inMall(tA)) respawn();
+        flash('You got knocked outside the mall, so you were put back.', 'rgba(40,40,60,.9)');
+      }
+    } else outT = 0;
   }
   if (mode && !dead && rig.position.y < -10) respawn();
   // fists follow the controllers' rotation (your wrists); with no controller they just face where you're looking
@@ -5757,6 +5961,7 @@ renderer.setAnimationLoop(() => {
     // fingers follow the grip and trigger
     const g = h.gp ? (h.gp.buttons[1]?.value || 0) : (h.simGrip ? 1 : 0), t = h.gp ? (h.gp.buttons[0]?.value || 0) : 0, u = h.mesh.userData, k = Math.min(1, dt*20);
     setHandCurl(h.mesh, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k);
+    h.tip.set(0, -0.1, -0.02).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
   }
   myArms.forEach((a, i) => { a.upper.visible = !!mode; a.fore.visible = !!mode && !armGone(hands[i]); });
   if (mode) {
@@ -5777,7 +5982,7 @@ renderer.setAnimationLoop(() => {
   limbTick(dt);
   heartTick(dt);
   lurkTick(dt);
-  coinTick(dt);
+  coinTick(dt); watchTick(dt);
   flickerTick(dt);
   dustTick(dt);
   if (mode) {
