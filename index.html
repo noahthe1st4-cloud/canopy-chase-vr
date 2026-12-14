@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b65';   // bump on every upload: players on older copies get updated
+const BUILD = 'b66';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -2675,7 +2675,7 @@ function mirAvatar() {   // rebuilt whenever what you look like changes
   MIRROR.key = key; if (MIRROR.av) scene.remove(MIRROR.av);
   const av = makeAvatar(myColor, ''); av.userData.label.visible = false; wearAll(av); av.visible = false; scene.add(av); MIRROR.av = av;
 }
-const mirDraw = mirGlass.onBeforeRender;
+const mirDraw = mirGlass.onBeforeRender, MIR_GREEN = new THREE.Color('#14c43c');
 mirGlass.onBeforeRender = function (...a) {
   // It's drawn at most once a frame (not once per eye), and only every other frame: in a headset that's a quarter of the
   // work. Too far away to make out, it isn't drawn at all and keeps its last picture.
@@ -2683,8 +2683,12 @@ mirGlass.onBeforeRender = function (...a) {
   MIRROR.drawn = MIRROR.frame;
   const av = MIRROR.av, cv = camera.visible;
   if (av && !meMonster) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
-  const fx = [motes, dust, particles], fv = fx.map(o => o.visible); for (const o of fx) o.visible = false;   // (no dust or spores in it: less to draw)
-  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); }
+  // in the mirror it's just the players, in front of plain green (and that's much less to draw)
+  const keep = new Set([rig, av, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
+  for (const p of peers.values()) { keep.add(p.avatar); p.hands.forEach(m => keep.add(m)); p.arms.forEach(a => { keep.add(a.upper); keep.add(a.fore); }); }
+  const fx = scene.children.filter(o => o.visible && !o.isLight && !keep.has(o) && o !== this), fv = fx.map(() => true); for (const o of fx) o.visible = false;
+  const bg = scene.background, fog = scene.fog; scene.background = MIR_GREEN; scene.fog = null;
+  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; }
 };
 const mirE = new THREE.Euler(), mirQ = new THREE.Quaternion();
 function mirrorTick(dt) {
@@ -2694,6 +2698,9 @@ function mirrorTick(dt) {
   if (!MIRROR.near) return;
   mirAvatar();
   const av = MIRROR.av; av.position.copy(tA);
+  { const bad = myLevel >= 35 && !(myLookOff & 4) && !meMonster; let undone = false;          // ABERRATION shows on your body too
+    for (const m of av.userData.mats || []) if (corrupt(m, bad)) undone = true;
+    if (undone) av.userData.tint(myColor); }
   mirE.setFromQuaternion(camera.getWorldQuaternion(mirQ), 'YXZ');
   neckFollow(av, mirE.y, mirE.x, mirE.z, dt);
   av.userData.pack.visible = !BAG.down && BAG.hand < 0;
@@ -2817,7 +2824,7 @@ function mutBoardTick(now) {
 
 // ---------- the Lurker: a huge starving thing that roams the mall. It can't get into the safe store. ----------
 // One player (the first id alphabetically) runs its brain and sends where it is; everyone animates it.
-const LURK_SIGHT = 15, LURK_FOV = Math.cos(65*Math.PI/180), LURK_HEAR = 4, WALK = 1.45, RUN = 4.9, LURK_R = 0.45, LS = 2.1;
+const LURK_SIGHT = 26, LURK_FOV = Math.cos(85*Math.PI/180), LURK_HEAR = 7, WALK = 1.8, RUN = 5.7, LURK_R = 0.45, LS = 2.1;
 const LK = { pos: new V3(0, 0, 14), yaw: Math.PI, st: 'wander', tgt: null, last: new V3(), lostT: 0, lookT: 0, path: [], pathT: 0,
   goal: null, idleT: 0, kill: null, walk: 0, speed: 0, net: new V3(0, 0, 14), netYaw: Math.PI, stuckT: 0, sendT: 0,
   vel: new V3(), track: new Map(), lastV: new V3(), hunger: 0.3, lunge: 0, lungeCool: 0, stumble: 0, searchLeft: 0, searchAt: null,
@@ -2982,7 +2989,7 @@ function nearestNode(p) {
 function roamGoal() {
   // now and then (more often when it's hungry) it drifts toward where someone is, as if it can smell them
   const list = prey().filter(pl => !isSafe(pl.head));
-  if (list.length && Math.random() < 0.25 + 0.35*LK.hunger) { const n = nearSpot(list[Math.floor(Math.random()*list.length)].head, 14); if (n) return n; }
+  if (list.length && Math.random() < 0.7 + 0.3*LK.hunger) { const n = nearSpot(list[Math.floor(Math.random()*list.length)].head, 8); if (n) return n; }
   for (let k = 0; k < 14; k++) {
     const n = NODES[Math.floor(Math.random()*NODES.length)].p;
     if (Math.hypot(n.x - LK.pos.x, n.z - LK.pos.z) < 9 && k < 10) continue;
@@ -3058,7 +3065,7 @@ function lurkBrain(dt) {
       const d = pl.head.distanceTo(lkEye);
       // it hears running: the faster you move, the further away it hears you, even behind walls
       const sp = LK.track.get(pl.id)?.v.length() || 0;
-      if (sp > 2.2 && d < 4 + sp*2.2 && d < hd) { hd = d; heard = pl; }
+      if (sp > 1.6 && d < 7 + sp*3 && d < hd) { hd = d; heard = pl; }
       if (d > sight) continue;
       tB.copy(pl.head).sub(lkEye); const flat = Math.hypot(tB.x, tB.z) || 1e-3;
       const facing = (tB.x*lkFwd.x + tB.z*lkFwd.z)/flat;
@@ -3075,10 +3082,10 @@ function lurkBrain(dt) {
     } else if (LK.st === 'chase') {
       LK.lostT += 0.25;
       // lost sight of you: it doesn't go to where you WERE, it guesses where you were heading, then pokes around there
-      if (LK.lostT > 2.5) {
+      if (LK.lostT > 6) {
         tB.copy(LK.last).addScaledVector(LK.lastV, 1.6);
         LK.st = 'search'; LK.goal = new V3(tB.x, groundAt(tB.x, tB.z, LK.last.y - 0.5), tB.z); LK.pathT = 0; LK.tgt = null;
-        LK.searchLeft = 2 + Math.floor(LK.hunger*2); LK.searchAt = LK.goal.clone();
+        LK.searchLeft = 5 + Math.floor(LK.hunger*3); LK.searchAt = LK.goal.clone();
       }
     } else if (heard && LK.st !== 'kill' && LK.st !== 'search') {
       // heard someone: its head snaps round and it stalks over to look
@@ -3092,7 +3099,7 @@ function lurkBrain(dt) {
     const pl = list.find(q => q.id === LK.tgt);
     if (!pl || isSafe(pl.head)) {
       // you made it to safety: it doesn't just forget you. It waits right outside, watching the door, for a while
-      LK.st = 'wait'; LK.tgt = null; LK.idleT = 7 + Math.random()*6;
+      LK.st = 'wait'; LK.tgt = null; LK.idleT = 12 + Math.random()*8;
       const n = nearestNode(LK.last); LK.goal = n >= 0 ? NODES[n].p.clone() : null; LK.lookAt = undefined; LK.pathT = 0;
     } else {
       // While it can see you it runs at where you're GOING (a little ahead of you): cut back the other way and it
@@ -3102,7 +3109,7 @@ function lurkBrain(dt) {
       goal = new V3(aim.x, groundAt(aim.x, aim.z, pl.head.y - 0.5), aim.z); speed = RUN*(1 + 0.12*LK.hunger);
       if (LK.stuckT > 5) { LK.st = 'idle'; LK.idleT = 2; LK.tgt = null; LK.stuckT = 0; }   // can't reach them: lose interest for a moment
       // it only gets you if its lunge lands, or if it actually runs into you (not while it's still getting up from a miss)
-      const reachK = LK.lunge ? 1.15 : now < LK.stumble ? 0 : 0.8;
+      const reachK = now < LK.stumble ? 0 : 1.1;
       if (d < reachK && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.4) { LK.vel.set(0, 0, 0); LK.lunge = 0; LK.wind = 0; startKill(pl.id, pl.head); return; }
     }
   } else if (LK.st === 'wait') {
@@ -3184,10 +3191,10 @@ function lurkBrain(dt) {
       // sprinting the slower it can turn: about 3.4 rad/s standing, 1.2 flat out. Getting up from a miss, barely at all.
       const want = Math.atan2(-tA.x, -tA.z);
       if (LK.aimYaw === null) LK.aimYaw = want;
-      LK.aimYaw += Math.atan2(Math.sin(want - LK.aimYaw), Math.cos(want - LK.aimYaw))*(1 - Math.exp(-dt/0.2));
+      LK.aimYaw += Math.atan2(Math.sin(want - LK.aimYaw), Math.cos(want - LK.aimYaw))*(1 - Math.exp(-dt/(LK.st === 'chase' ? 0.14 : 0.2)));
       dy = Math.atan2(Math.sin(LK.aimYaw - LK.yaw), Math.cos(LK.aimYaw - LK.yaw));
       const spd = Math.hypot(LK.vel.x, LK.vel.z), sk = clamp(spd/RUN, 0, 1);
-      const rate = (now < LK.stumble ? 0.9 : LK.st === 'chase' ? 3.4 - 2.2*sk : 2.4*(1.25 - 0.55*sk));
+      const rate = (now < LK.stumble ? 0.9 : LK.st === 'chase' ? 4.3 - 2.4*sk + (d > 2.2 && d < 6 ? 1.6 : 0) : 2.4*(1.25 - 0.55*sk));   // (sharper at mid range: a sidestep made too early, it just follows; inside about 2 m it's committed)
       LK.yaw += clamp(dy, -dt*rate, dt*rate);
       const align = Math.max(0, Math.cos(dy));
       target = speed*(0.2 + 0.8*align*align)*(now < LK.stumble ? 0.15 : 1);
@@ -3201,9 +3208,9 @@ function lurkBrain(dt) {
     const fx = -Math.sin(LK.yaw), fz = -Math.cos(LK.yaw), rx = -fz, rz = fx;
     let f = LK.vel.x*fx + LK.vel.z*fz, l = LK.vel.x*rx + LK.vel.z*rz;
     const chase = LK.st === 'chase', top = Math.max(RUN, 0.01);
-    if (target > f) f = Math.min(target, f + (chase ? 3.4*(1 - 0.5*clamp(f/top, 0, 1)) : 2.5)*dt);
+    if (target > f) f = Math.min(target, f + (chase ? 4.4*(1 - 0.45*clamp(f/top, 0, 1)) : 2.5)*dt);
     else f = Math.max(target, f - (chase ? 5 : 4)*dt);
-    l *= Math.exp(-(chase ? 2.2 + 3*(1 - clamp(Math.abs(f)/top, 0, 1)) : 6)*dt);
+    l *= Math.exp(-(chase ? 3.0 + 3*(1 - clamp(Math.abs(f)/top, 0, 1)) : 6)*dt);
     LK.vel.set(fx*f + rx*l, 0, fz*f + rz*l);
   }
   const bx = LK.pos.x, bz = LK.pos.z, want = Math.hypot(LK.vel.x, LK.vel.z)*dt;
