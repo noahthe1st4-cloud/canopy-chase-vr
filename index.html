@@ -68,11 +68,12 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>.</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 {
 const V3 = THREE.Vector3;
 const $ = s => document.getElementById(s);
@@ -618,7 +619,7 @@ function msgSprite(text, bg = 'rgba(70,20,60,.85)') {
 // butt cheeks
 const CHEEK_GEO = new THREE.SphereGeometry(0.085, 14, 10).scale(1, 1.05, 0.85);
 const CHEEK_MAT = new THREE.MeshLambertMaterial({ color: '#d08c8c', emissive: '#3a1414', emissiveIntensity: 0.6 });
-const CHEEK_X = 0.08, CHEEK_Y = -0.235, CHEEK_Z = 0.175;   // tucked under the lower back
+const CHEEK_X = 0.075, CHEEK_Y = -0.53, CHEEK_Z = 0.12;   // tucked under the lower back
 // Fur for arms and fists: dark, low-poly, tinted with the player's colour like the gorilla body
 function furMat(color) {
   return new THREE.MeshLambertMaterial({ color: '#1c1b1d', flatShading: true, emissive: color, emissiveIntensity: 0.3 });
@@ -721,20 +722,49 @@ function cutLegs(geo) {
   }
   return out;
 }
-new GLTFLoader().load('gorilla.glb', gl => {
-  gl.scene.traverse(o => { if (o.isMesh) { o.geometry = cutLegs(o.geometry); o.material.side = THREE.DoubleSide; } });
-  gorillaTpl = gl.scene;
-  for (const p of peers.values()) buildBody(p.avatar, p.color);
-  for (const b of extraBodies) buildBody(b.g, b.color());
-  ready.model = true; splashUpdate();
-}, undefined, e => { console.warn('Gorilla model failed to load, using simple avatars', e); ready.model = true; splashUpdate(); });
+// Player body: "gorilla tag fangame player model" by DioxideJrs on Sketchfab (CC-BY), loaded from player.glb: a round
+// furry head with a face and a body, rigged. Its own arms are folded away, because the game draws arms that follow your hands.
+// If it fails to load we fall back to the bust above, then to the built-in sphere body.
+const PK = 0.24;                          // model units -> metres: head about 0.27 m across, body hanging 0.6 m below it
+let playerTpl = null;
+function bodiesLoaded() { for (const p of peers.values()) buildBody(p.avatar, p.color); for (const b of extraBodies) buildBody(b.g, b.color()); ready.model = true; splashUpdate(); }
+function loadGorilla() {
+  new GLTFLoader().load('gorilla.glb', gl => {
+    gl.scene.traverse(o => { if (o.isMesh) { o.geometry = cutLegs(o.geometry); o.material.side = THREE.DoubleSide; } });
+    gorillaTpl = gl.scene; bodiesLoaded();
+  }, undefined, e => { console.warn('Gorilla model failed to load, using simple avatars', e); ready.model = true; splashUpdate(); });
+}
+new GLTFLoader().load('player.glb', gl => {
+  gl.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.material.side = THREE.DoubleSide; } });
+  playerTpl = gl.scene; bodiesLoaded();
+}, undefined, e => { console.warn('Player model failed to load, using the gorilla bust', e); loadGorilla(); });
 
 function buildBody(g, color) {
   const u = g.userData;
   if (u.body) g.remove(u.body);
   const body = new THREE.Group(); u.body = body; g.add(body);
   u.hunterEyes = []; u.eyeMat = null; u.pupilMat = null;
-  if (gorillaTpl) {
+  if (playerTpl) {
+    const m = SkeletonUtils.clone(playerTpl), mats = [];
+    m.traverse(o => {
+      if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); }
+      if (o.isBone && /^Bone004[LR]/.test(o.name)) o.scale.setScalar(0.001);   // fold the model's arms into its shoulders
+    });
+    // the model faces +Z with its head centre 0.05 up and 0.1 forward of its origin: turn it to face -Z, head at the avatar origin
+    m.scale.setScalar(PK); m.rotation.y = Math.PI; m.position.set(0, -0.05*PK, 0.1*PK);
+    body.add(m);
+    u.mats = mats;
+    // the grey fur takes your colour; the face and chest keep theirs
+    u.tint = c => { u.lastTint = c; mats.forEach(mt => {
+      const fur = mt.name === 'body';
+      mt.color.set(u.isMon ? '#2a2424' : fur ? c : '#ffffff');
+      mt.emissive.set(u.isMon ? '#3a0000' : fur ? c : '#ffffff'); mt.emissiveIntensity = u.isMon ? 0.35 : fur ? 0.25 : 0.12;
+    }); };
+    for (const s of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff1a10' }));
+      e.position.set(s*0.045, 0.015, -0.16); e.visible = false; body.add(e); u.hunterEyes.push(e);
+    }
+  } else if (gorillaTpl) {
     const m = gorillaTpl.clone(true), mats = [];
     m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } });
     // the model faces +Z with its origin mid-body: turn it to face -Z and put its head at the avatar origin
