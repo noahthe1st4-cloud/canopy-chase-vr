@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b63';   // bump on every upload: players on older copies get updated
+const BUILD = 'b64';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -2158,14 +2158,15 @@ function drawWrist() {
     btn(24, 198, 50, 40, '<', '#333a40', () => { WATCH.lp = (WATCH.lp + pages - 1) % pages; });
     btn(82, 198, 92, 40, 'BACK', '#333a40', () => { WATCH.page = 'home'; }, '900 20px Nunito, sans-serif');
     btn(182, 198, 50, 40, '>', '#333a40', () => { WATCH.lp = (WATCH.lp + 1) % pages; });
-  } else if (CALL.st === 'on') {
+  } else if (CALL.st === 'on' && WATCH.page !== 'menu') {
     const s = Math.floor((performance.now() - CALL.t0)/1000), names = [...CALL.mem].map(who);
     text('ON A CALL  (' + (names.length + 1) + ')', 128, 40, '900 22px Nunito, sans-serif', '#3cff7a');
     names.slice(0, 3).forEach((nm, i) => text(nm, 128, 70 + i*24, '800 20px Nunito, sans-serif', '#fff'));
     if (names.length > 3) text('+ ' + (names.length - 3) + ' more', 128, 142, '800 16px Nunito, sans-serif', '#b0b8b0');
     text(CALL.add ? 'RINGING ' + who(CALL.add.id) + '...' : Math.floor(s/60) + ':' + String(s % 60).padStart(2, '0'), 128, 160, '800 18px Nunito, sans-serif', CALL.add ? '#ffd24a' : '#9fd0ff');
-    btn(24, 180, 98, 54, 'ADD', '#1f6a8a', () => { if (!CALL.add) { WATCH.page = 'list'; WATCH.lp = 0; } });
-    btn(134, 180, 98, 54, 'LEAVE', '#b02020', () => callHang(), '900 22px Nunito, sans-serif');
+    btn(22, 180, 68, 54, 'ADD', '#1f6a8a', () => { if (!CALL.add) { WATCH.page = 'list'; WATCH.lp = 0; } }, '900 20px Nunito, sans-serif');
+    btn(94, 180, 68, 54, 'MENU', '#4a4a5a', () => { WATCH.page = 'menu'; }, '900 20px Nunito, sans-serif');
+    btn(166, 180, 68, 54, 'LEAVE', '#b02020', () => callHang(), '900 19px Nunito, sans-serif');
   } else {
     // vanillas
     x.fillStyle = '#f6e7b4'; x.beginPath(); x.arc(66, 58, 24, 0, 7); x.fill(); x.strokeStyle = '#c99a2e'; x.lineWidth = 4; x.beginPath(); x.arc(66, 58, 19, 0, 7); x.stroke();
@@ -2179,8 +2180,8 @@ function drawWrist() {
     x.strokeStyle = st[2]; x.lineWidth = 2; x.strokeRect(112, 98, 112, 16);
     const O = curObj(); text(O.t.length > 24 ? O.t.slice(0, 23) + '\u2026' : O.t, 128, 138, '800 15px Nunito, sans-serif', '#9fd0ff');
     text(Math.floor(objState.p) + ' / ' + O.n + '   +' + O.xp, 128, 158, '800 15px Nunito, sans-serif', '#ffd24a');
-    btn(40, 178, 176, 56, 'CALL', '#1f8a3a', () => { WATCH.page = 'list'; WATCH.lp = 0; });
-    btn(194, 30, 44, 44, musicOn ? '♪' : 'X', musicOn ? '#2a3a4a' : '#6a2020', () => toggleMusic(), '900 26px Nunito, sans-serif');   // music on / off
+    if (CALL.st === 'on') btn(40, 178, 176, 56, 'BACK TO CALL', '#1f8a3a', () => { WATCH.page = 'home'; }, '900 21px Nunito, sans-serif');
+    else btn(40, 178, 176, 56, 'CALL', '#1f8a3a', () => { WATCH.page = 'list'; WATCH.lp = 0; });
   }
   wristTex.needsUpdate = true;
 }
@@ -2639,7 +2640,7 @@ function wardTick(dt) {
 
 // ---------- the mirror, on the back wall: a real reflection of the shop and everyone in it, you included ----------
 const MIR = { x: -6.1, y: 1.35, z: -29.975, w: 1.7, h: 2.3 };
-const mirGlass = new Reflector(new THREE.PlaneGeometry(MIR.w, MIR.h), { textureWidth: 384, textureHeight: 520, color: 0xc4c8d0, clipBias: 0.003 });
+const mirGlass = new Reflector(new THREE.PlaneGeometry(MIR.w, MIR.h), { textureWidth: 720, textureHeight: 976, color: 0xe4e8ee, clipBias: 0.003 });
 mirGlass.position.set(MIR.x, MIR.y, MIR.z); scene.add(mirGlass);
 { const gold = shiny('#b08a3a', '#ffe9a8', 60, '#201400');
   for (const [w, h, dx, dy] of [[MIR.w + 0.16, 0.08, 0, MIR.h/2 + 0.04], [MIR.w + 0.16, 0.08, 0, -MIR.h/2 - 0.04], [0.08, MIR.h, MIR.w/2 + 0.04, 0], [0.08, MIR.h, -MIR.w/2 - 0.04, 0]]) {
@@ -2661,7 +2662,8 @@ mirGlass.onBeforeRender = function (...a) {
   MIRROR.drawn = MIRROR.frame;
   const av = MIRROR.av, cv = camera.visible;
   if (av && !meMonster) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
-  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; }
+  const fx = [motes, dust, particles], fv = fx.map(o => o.visible); for (const o of fx) o.visible = false;   // (no dust or spores in it: less to draw)
+  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); }
 };
 const mirE = new THREE.Euler(), mirQ = new THREE.Quaternion();
 function mirrorTick(dt) {
