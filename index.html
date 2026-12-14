@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b49';   // bump on every upload: players on older copies get updated
+const BUILD = 'b50';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -718,6 +718,8 @@ const SFX = {};
 function loadSfx() {
   for (const n of ['scream', 'shriek'])
     fetch(n + '.wav').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX[n] = buf; }).catch(e => console.warn('could not load ' + n, e));
+  // the monster's jump-scare screech (screech.mp3)
+  fetch('screech.mp3').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX.screech = buf; }).catch(e => console.warn('could not load screech', e));
   // background music: "God Rest You Merry, Gentlemen", The Carol Singers, Edison 1917 (public domain; restoration by
   // Adam Cuerden via Wikimedia Commons). Looped quietly through a band-pass so it sounds like old mall ceiling speakers.
   fetch('music.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => {
@@ -807,6 +809,15 @@ function shriek(vol, which = 'scream') {
   voice(t, 1.1, 260, 105, 0.3*vol, 8, [500, 900]);
   breath(t, 0.7, 0.45*vol, 3500, 900);
   tone('sawtooth', 75, 32, t, 0.9, 0.32*vol, 320);
+}
+// the monster's jump scare: the recorded screech, straight in your face (the old scream until it has loaded)
+function screech(vol) {
+  if (!ac || vol < 0.03) return;
+  if (!SFX.screech) { shriek(vol); return; }
+  // the file's first screech starts 0.45 s in; play 3 s of it, boosted (the recording is quiet), fading out as the screen goes black
+  const t = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = SFX.screech;
+  g.gain.setValueAtTime(3*vol, t); g.gain.setValueAtTime(3*vol, t + 2.4); g.gain.linearRampToValueAtTime(0.0001, t + 3);
+  s.connect(g).connect(master); s.start(t, 0.45); s.stop(t + 3.05);
 }
 function audioTick(dt) {
   if (!ac || !master) return;
@@ -2551,7 +2562,7 @@ function spiderScare(fwdX, fwdZ, rX, rZ, now) {
   lkSpider.position.copy(LK.pos).add(kS4.copy(R).sub(rest));
   const d = V.distanceTo(eyeH), me = K.v === selfId;
   if (!K.scared) {
-    K.scared = 1; shriek(me ? 1 : near(d, 30));
+    K.scared = 1; screech(me ? 1 : near(d, 30));
     if (me) { hitFlash.material.color.set('#ffffff'); hitFlash.material.opacity = 0.5; for (const h of hands) pulse(h, 1, 1000); }
   }
   if (k > SCARE_HIT && !K.bit) {                                                        // it bites: cut to black
