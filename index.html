@@ -68,11 +68,11 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Textures and 3D props from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Monster model "Gorilla Tag Monster Pack" by <a href="https://sketchfab.com/Icemonkvr">Icemonkvr</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-monster-pack-1a2f38802dad4e3b9c45c5742eac6487">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Textures and 3D props from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b48';   // bump on every upload: players on older copies get updated
+const BUILD = 'b49';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1019,7 +1019,7 @@ new GLTFLoader().load('player.glb', gl => {
 function buildBody(g, color) {
   const u = g.userData;
   if (u.body) g.remove(u.body);
-  const body = new THREE.Group(); u.body = body; g.add(body);
+  const body = new THREE.Group(); u.body = body; g.add(body); if (u.monBody?.visible) body.visible = false;
   u.hunterEyes = []; u.eyeMat = null; u.pupilMat = null;
   if (playerTpl) {
     const m = SkeletonUtils.clone(playerTpl), mats = [];
@@ -2154,12 +2154,33 @@ const lkArms = [makeArm('#3a0000'), makeArm('#3a0000')];
 for (const a of lkArms) { a.thick = LS*1.3; a.len = LS*1.05; a.mat.color.set('#120808'); }
 const lkHands = [makeHand('#3a0000'), makeHand('#3a0000')];
 for (const m of lkHands) { m.userData.claws.visible = true; m.scale.setScalar(LS*1.2); scene.add(m); }
-// Its body: the "Spider" model by Mutant on Sketchfab (CC-BY), loaded from spider.glb, with its own crawl animation.
+// Its body: "Gorilla Tag Monster Pack" by Icemonkvr on Sketchfab (CC-BY), loaded from models/monster.glb: a skinless, red-eyed ape that knuckle-walks on long arms.
 // Until it loads (or if it fails) the Lurker keeps the gorilla body above. Its clawed arms only come out for a kill.
-const SPIDER_K = 2.3;   // model units -> metres: about 2.2 m tall and 2.5 m across
+const SPIDER_K = 0.33;   // model units -> metres: about 2.2 m tall
 let lkSpider = null, lkMix = null, lkModel = null;
 // where its mouth is when it stands normally: metres above its feet, and in front of them
-const SPIDER_MOUTH_H = 1.8, SPIDER_MOUTH_F = 1.15;
+const SPIDER_MOUTH_H = 1.96, SPIDER_MOUTH_F = 0.48;
+// The same monster as a bust (head and chest, its own arms folded away, the game's arms follow the hands instead):
+// worn by players who are the monster, the statue on the pedestal and the little one on the menu card.
+let monTpl = null;
+const monWear = new Set();
+const MB = 0.13;   // model units -> metres for the bust: head about 0.3 m across before the avatar's own scale
+function wearMonster(g, on) {
+  const u = g.userData;
+  if (on) monWear.add(g); else monWear.delete(g);
+  if (on && monTpl && !u.monBody) {
+    const m = SkeletonUtils.clone(monTpl);
+    m.traverse(o => { if (o.isBone && /^Bone004[LR]/.test(o.name)) o.scale.setScalar(0.001); if (o.isMesh) o.frustumCulled = false; });
+    // the model faces +Z with its head centre 5.74 up and 0.6 forward: turn it to face -Z, head at the avatar origin
+    m.scale.setScalar(MB); m.rotation.y = Math.PI; m.position.set(0, -5.74*MB, 0.6*MB);
+    u.monBody = m; g.add(m);
+  }
+  const has = on && !!u.monBody;
+  if (u.monBody) u.monBody.visible = has;
+  if (u.body) u.body.visible = !has;
+  if (u.monParts) u.monParts.visible = on && !has;
+  if (u.pack && has) u.pack.visible = false;
+}
 const spV = new V3();
 // pose the spider so its mouth lands on a point: pitch its whole body forward/back about its feet, and lunge in or out
 function spiderReach(target) {
@@ -2173,18 +2194,19 @@ function spiderReach(target) {
   lkSpider.rotation.x = -clamp(a - a0, -0.7, 0.9);
   lkSpider.position.set(LK.pos.x + Math.sin(a)*lunge*fx, LK.pos.y + Math.max(0, Math.cos(a)*lunge), LK.pos.z + Math.sin(a)*lunge*fz);
 }
-new GLTFLoader().load('spider.glb', gl => {
+new GLTFLoader().load('models/monster.glb', gl => {
   const g = new THREE.Group(), m = gl.scene;
   m.traverse(o => {
-    if (o.name.startsWith('Icosphere')) o.visible = false;   // an invisible helper ball in the file
-    if (o.isMesh) { o.frustumCulled = false; const mt = o.material; if (mt.map) { mt.emissiveMap = mt.map; mt.emissive = new THREE.Color('#ff9a9a'); mt.emissiveIntensity = 0.12; } }
+    if (o.isMesh) { o.frustumCulled = false; const mt = o.material; if (mt.map) { mt.emissiveMap = mt.map; mt.emissive = new THREE.Color('#ff9a9a'); mt.emissiveIntensity = 0.14; } }
   });
-  // the model faces +Z with its feet 0.44 below its origin: turn it to face -Z and stand it on the floor
-  m.scale.setScalar(SPIDER_K); m.rotation.y = Math.PI; m.position.y = 0.44*SPIDER_K; g.add(m);
+  monTpl = SkeletonUtils.clone(m);                 // (before the walk animation moves its bones)
+  for (const w of [...monWear]) wearMonster(w, true);
+  // the model faces +Z with its knuckles 0.43 below its origin: turn it to face -Z and stand it on the floor
+  m.scale.setScalar(SPIDER_K); m.rotation.y = Math.PI; m.position.y = 0.43*SPIDER_K; g.add(m);
   lkMix = new THREE.AnimationMixer(m);
   if (gl.animations[0]) lkMix.clipAction(gl.animations[0]).play();
   scene.add(g); lkSpider = g;
-}, undefined, e => console.warn('Spider model failed to load, keeping the old Lurker', e));
+}, undefined, e => console.warn('Monster model failed to load, keeping the old Lurker', e));
 // what it does to you
 const gutsMat = new THREE.MeshLambertMaterial({ color: '#9a2a34', emissive: '#3a0508', emissiveIntensity: 0.6 });
 const guts = new THREE.Mesh(new THREE.BufferGeometry(), gutsMat); guts.visible = false; guts.frustumCulled = false; scene.add(guts);
@@ -2617,7 +2639,7 @@ function lurkTick(dt) {
     lkSpider.position.copy(LK.pos); lkSpider.rotation.y = LK.yaw;
     lkSpider.rotation.x = 0;   // (during a kill, the kill below poses it)
     // legs scuttle faster the faster it moves; standing still it just twitches; mid-kill its legs scrabble and clench
-    if (lkMix) lkMix.update(dt*(LK.kill ? 0.6 : LK.speed > 0.2 ? 0.5 + LK.speed*0.45 : 0.15));
+    if (lkMix) lkMix.update(dt*(LK.kill ? 0.6 : LK.speed > 0.2 ? 0.2 + LK.speed*0.36 : 0.12));
   }
   if (paused) { LK.kill = null; guts.visible = false; playerMonsterTick(dt); deathFade(dt); return; }
   if (room === null || isLeader()) {
@@ -2740,9 +2762,13 @@ function resetLurker() {
 const MON_TIME = 180;
 const ripCool = new Map();
 const monsterOn = () => !!monsterId && (monsterId === selfId || peers.has(monsterId));
+// the other players actually here (not just connecting)
+const othersHere = () => { let n = 0; for (const p of peers.values()) if (p.has) n++; return n; };
+const ALONE_MSG = 'You need another player in the server to be the monster.';
 function playMonster(type = 'lurk') {
   if (dead) return;
   if (monsterOn()) { flash(monsterId === selfId ? 'You are already the monster' : 'Someone else is the monster right now', 'rgba(60,20,20,.9)'); return; }
+  if (!othersHere()) { flash(ALONE_MSG, 'rgba(60,20,20,.9)'); return; }
   const M = MONSTERS.find(m => m.id === type) || MONSTERS[0];
   if (myLevel < M.lv) return;
   monsterId = selfId; monsterT = Date.now();
@@ -2776,7 +2802,7 @@ function setMeMonster(on) {
   meMonster = on;
   const lurk = on && monType !== 'saw';
   for (const h of hands) { h.mesh.userData.claws.visible = lurk; h.mesh.scale.setScalar(lurk ? 1.6 : 1); }
-  for (const a of myArms) { a.thick = lurk ? 2 : 1; a.mat.color.set(lurk ? '#120808' : '#1c1b1d'); a.mat.emissive.set(lurk ? '#3a0000' : myColor); }
+  for (const a of myArms) { a.thick = lurk ? 2 : 1; a.mat.color.set(lurk ? '#5a2a28' : '#1c1b1d'); a.mat.emissive.set(lurk ? '#3a0000' : myColor); }
   if (!on) { sawPull = null; myBlades.forEach(b => b.visible = false); sawRig.g.visible = sawRig.handle.visible = sawRig.cord.visible = false; }
   wrist.visible = true;
   if (on) {
@@ -2840,7 +2866,7 @@ function setMonsterLook(p, look) {
   const big = look === 'lurk' || look === 'saw', s = look === 'lurk' ? 1.8 : look === 'saw' ? 1.6 : 1;
   u.isMon = big; u.monScale = s;
   if (!u.monParts) { u.monParts = makeMonsterParts(); p.avatar.add(u.monParts); }
-  u.monParts.visible = look === 'lurk';
+  wearMonster(p.avatar, look === 'lurk');
   if (!u.sawParts && look) { u.sawParts = makeSawParts(); p.avatar.add(u.sawParts); }
   if (u.sawParts) { u.sawParts.visible = look === 'cold' || look === 'saw'; u.sawParts.userData.hot.visible = look === 'saw'; }
   u.tint(p.color);
@@ -2849,7 +2875,7 @@ function setMonsterLook(p, look) {
   if (u.pack) u.pack.visible = !big;
   if (u.cos) u.cos.visible = !big;
   for (const m of p.hands) { m.userData.claws.visible = look === 'lurk'; m.scale.setScalar(look === 'lurk' ? 1.8 : look === 'saw' ? 0.5 : 1); }
-  for (const a of p.arms) { a.thick = big ? 2.2 : 1; a.len = big ? 1.5 : 1; a.mat.color.set(look === 'lurk' ? '#120808' : look === 'saw' ? '#2a2522' : '#1c1b1d'); a.mat.emissive.set(look === 'lurk' ? '#3a0000' : look === 'saw' ? '#3a1800' : p.color); }
+  for (const a of p.arms) { a.thick = big ? 2.2 : 1; a.len = big ? 1.5 : 1; a.mat.color.set(look === 'lurk' ? '#5a2a28' : look === 'saw' ? '#2a2522' : '#1c1b1d'); a.mat.emissive.set(look === 'lurk' ? '#3a0000' : look === 'saw' ? '#3a1800' : p.color); }
 }
 // while a player is the monster: their growls, the red edge when they're close, their grabs, their timer
 // Monster controls: squeeze GRIP on a player to grab them (they dangle from your claw). Let go to drop or throw them.
@@ -3523,7 +3549,7 @@ let playButton = null;
 const statue = makeAvatar('#3a0000', '');
 statue.userData.isMon = true; statue.userData.tint('#3a0000');
 statue.userData.label.visible = false; statue.userData.cheeks.forEach(c => c.visible = false);
-{ const mp = makeMonsterParts(); mp.visible = true; statue.add(mp); }
+{ const mp = makeMonsterParts(); mp.visible = true; statue.add(mp); statue.userData.monParts = mp; wearMonster(statue, true); }
 statue.scale.setScalar(1.15); statue.rotation.order = 'YXZ'; statue.rotation.y = -Math.PI/2; statue.rotation.x = -0.15;
 statue.position.set(PED.x - 0.05, PED.top + 1.0, PED.z); scene.add(statue);
 extraBodies.push({ g: statue, color: () => '#3a0000' });
@@ -3897,7 +3923,7 @@ const monMenu = (() => {   // pops up in front of you when you press PLAY; built
     const mini = makeAvatar(col, ''); mini.userData.isMon = true;
     mini.userData.label.visible = false; mini.userData.cheeks.forEach(o => o.visible = false); mini.userData.tint(col);
     if (M.id === 'saw') { const sp = makeSawParts(); mini.add(sp); for (const s of [-1, 1]) { const b = makeBlade(0.4); b.position.set(s*0.26, -0.4, -0.12); b.rotation.set(-0.6, 0, 0); mini.add(b); } }
-    else { const mp = makeMonsterParts(); mp.visible = true; mini.add(mp); }
+    else { const mp = makeMonsterParts(); mp.visible = true; mini.add(mp); mini.userData.monParts = mp; wearMonster(mini, true); }
     mini.scale.setScalar(0.26); mini.position.set(x0, 0.66, -0.05); g.add(mini);
     cards.push({ M, card, c, tex, btn, bc, btex, mini });
   });
@@ -3956,6 +3982,7 @@ function monMenuTick(dt) {
         return;
       }
       M.g.visible = false;
+      if (!othersHere()) { flash(ALONE_MSG, 'rgba(60,20,20,.9)'); if (ac) tone('square', 180, 120, ac.currentTime, 0.25, 0.12, 900); return; }
       playMonster(C.M.id);
       return;
     }
@@ -3968,22 +3995,32 @@ function drawPedestal() {
   x.font = '700 17px Nunito, sans-serif'; x.fillStyle = '#ffd04a';
   ['THE LURKER  ·  FREE', 'SAWBACK  ·  ' + stageOf(SAW_LEVEL)[1], 'PRESS PLAY TO PICK ONE', '3 MINUTES  ·  HOLD A+X TO STOP'].forEach((t, i) => x.fillText(t, W/2, 72 + i*24));
   pedTex.needsUpdate = true;
-  const p = playCanvas.getContext('2d'), mine = monsterId === selfId, busy = monsterOn() && !mine;
-  p.fillStyle = busy ? '#777' : mine ? '#c01818' : '#f4f4f4'; p.fillRect(0, 0, 160, 56);
-  p.fillStyle = busy || mine ? '#fff' : '#111'; p.font = '800 30px Nunito, sans-serif'; p.textAlign = 'center'; p.textBaseline = 'middle';
-  p.fillText(busy ? 'IN USE' : mine ? 'PLAYING' : 'PLAY', 80, 30);
+  const p = playCanvas.getContext('2d'), mine = monsterId === selfId, busy = monsterOn() && !mine, alone = !mine && !busy && !othersHere();
+  pedAlone = alone;
+  p.fillStyle = busy || alone ? '#777' : mine ? '#c01818' : '#f4f4f4'; p.fillRect(0, 0, 160, 56);
+  p.fillStyle = busy || mine || alone ? '#fff' : '#111'; p.font = '800 ' + (alone ? 17 : 30) + 'px Nunito, sans-serif'; p.textAlign = 'center'; p.textBaseline = 'middle';
+  p.fillText(busy ? 'IN USE' : mine ? 'PLAYING' : alone ? 'NEED 2 PLAYERS' : 'PLAY', 80, 30);
   playTex.needsUpdate = true;
   if (monMenu.g.visible) drawMonMenu();
 }
+let pedAlone = null, aloneT = 0;
 drawPedestal();
 let playCool = 0;
 function pedestalTick(dt) {
   statue.position.y = PED.top + 1.0 + Math.sin(performance.now()/900)*0.01;
+  // redraw the PLAY button when people come and go
+  if (pedAlone !== (monsterId !== selfId && !monsterOn() && !othersHere())) drawPedestal();
+  // if everyone else leaves while you're the monster, your turn ends
+  if (meMonster && !othersHere()) {
+    aloneT += dt;
+    if (aloneT > 3) { aloneT = 0; if (holdV) dropVictim(false); endMonster(); flash('Everyone else left, so your turn as the monster ended.', 'rgba(60,20,20,.9)'); }
+  } else aloneT = 0;
   if (!mode || dead || meMonster) return;
   for (const h of hands) if (h.last.distanceTo(playButton.position) < 0.09 && performance.now() > playCool) {
     playCool = performance.now() + 1500;
     playButton.position.x -= 0.008; setTimeout(() => { playButton.position.x += 0.008; }, 150);
     pulse(h, 0.7, 60); pcClick();
+    if (!othersHere() && !monsterOn()) { flash(ALONE_MSG, 'rgba(60,20,20,.9)'); if (ac) tone('square', 180, 120, ac.currentTime, 0.25, 0.12, 900); continue; }
     openMonMenu();
   }
 }
