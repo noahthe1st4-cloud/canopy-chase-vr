@@ -68,11 +68,11 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Textures from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Textures and 3D props from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b46';   // bump on every upload: players on older copies get updated
+const BUILD = 'b47';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 {
@@ -183,7 +183,7 @@ wallWithDoors(MZ + 0.25, OPEN_STORES.filter(s => s[1] > 0).map(s => [s[0] - 2, s
 wallWithDoors(-MZ - 0.25, [[-2, 2, 3.5], ...OPEN_STORES.filter(s => s[1] < 0).map(s => [s[0] - 2, s[0] + 2, DOOR_H])]);
 // inside each open store: shelves down both sides, a pair of shelf islands (or arcade cabinets / clothes racks), a counter at the back.
 // coinSpots are places a coin can turn up.
-const coinSpots = [], arcadeScreens = [];
+const coinSpots = [], arcadeScreens = [], counterSpots = [], shutterSpots = [];
 for (const [cx, side, , kind] of OPEN_STORES) {
   const zf = side*(MZ + 0.5), zb = side*(MZ + 0.5 + SD), zc = (zf + zb)/2, at = d => side*(MZ + 0.5 + d);
   addBox(cx - 3.75, 2.25, zc, 0.3, 4.5, SD, 'wall'); addBox(cx + 3.75, 2.25, zc, 0.3, 4.5, SD, 'wall');
@@ -219,7 +219,8 @@ for (const [cx, side, , kind] of OPEN_STORES) {
       for (const d of [2.7, 4.3]) coinSpots.push(new V3(cx + sx*1.5 - sx*0.22, 1.17, at(d)));
     }
   }
-  addBox(cx, 0.5, at(SD - 1.1), 3.2, 1, 0.7, 'wood');   // counter
+  addBox(cx, 0.5, at(SD - 1.1), 3.2, 1, 0.7, 'wood');   // counter (with a cash register on it)
+  counterSpots.push([cx, at(SD - 1.1), side]);
   coinSpots.push(new V3(cx - 0.8, 1.07, at(SD - 1.1)), new V3(cx + 0.8, 1.07, at(SD - 1.1)), new V3(cx, 0.07, at(SD - 0.4)));
 }
 // ceiling with a big skylight in the middle, and a dropped frame around it
@@ -263,8 +264,9 @@ function kiosk(x, z, w, d) {
 }
 kiosk(6, 4, 3.2, 1.6); kiosk(-14, -7, 2.4, 2.4); kiosk(-24, 6, 3, 1.4); kiosk(22, 8, 2.6, 2.6);
 addBox(11, 0.9, -9, 2.2, 1.8, 1.6, 'glass');
-for (const [x, z] of [[-4, 10], [14, 13], [-20, -12], [26, -10]]) addBox(x, 0.25, z, 2.2, 0.5, 0.6, 'kiosk');
-for (const [x, z] of [[10, 20], [-14, -20], [-26, 19]]) addBox(x, UP + 0.25, z, 2.2, 0.5, 0.6, 'kiosk');
+const benchBoxes = [];   // (drawn as real benches once their model loads)
+for (const [x, z] of [[-4, 10], [14, 13], [-20, -12], [26, -10]]) benchBoxes.push(addBox(x, 0.25, z, 2.2, 0.5, 0.6, 'kiosk'));
+for (const [x, z] of [[10, 20], [-14, -20], [-26, 19]]) benchBoxes.push(addBox(x, UP + 0.25, z, 2.2, 0.5, 0.6, 'kiosk'));
 const planters = [[4, -12], [-26, -2], [26, -4], [-6, 14]];
 for (const [x, z] of planters) addBox(x, 0.45, z, 1.6, 0.9, 1.6, 'planter');
 addBox(-6, 0.9, 6, 0.7, 1.8, 0.7, 'pin');   // statue (drawn below)
@@ -375,6 +377,7 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
     const list = boxes.filter(b => b.type === type);
     const mesh = new THREE.InstancedMesh(type === 'column' ? cyl : geo, weather(new THREE.MeshLambertMaterial({ color: '#ffffff' }), type === 'glass' ? 0.4 : 1, SURF[TYPE_SURF[type]]), list.length);
     list.forEach((b, i) => {
+      b.im = mesh; b.ii = i;
       mesh.setMatrixAt(i, m.compose(new V3(...b.c), q, type === 'column' ? new V3(1, b.s[1], 1) : new V3(...b.s)));
       col.set(TYPE_COL[type]).offsetHSL((R()-0.5)*0.02, 0, (R()-0.5)*0.05);
       mesh.setColorAt(i, col);
@@ -447,7 +450,7 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
     flat(5.6, 3, winMat, cx, floorY + 1.7, z, 0, ry);
     const sign = canvasTex(512, 72, (x, w, h) => { x.fillStyle = '#2a1d16'; x.fillRect(0, 0, w, h); x.fillStyle = '#d8c7a6'; x.font = '800 44px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(name, w/2, h/2 + 2); });
     flat(5.6, 0.8, new THREE.MeshLambertMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.25 }), cx, floorY + 3.75, z, 0, ry);
-    if (R() < 0.4) { const g = flat(5.6, 3, grilleMat.clone(), cx, floorY + 1.7, z + side*-0.05, 0, ry); g.material.map = grille.clone(); g.material.map.repeat.set(5.6, 3); g.material.map.needsUpdate = true; }
+    if (R() < 0.4) { const g = flat(5.6, 3, grilleMat.clone(), cx, floorY + 1.7, z + side*-0.05, 0, ry); g.material.map = grille.clone(); g.material.map.repeat.set(5.6, 3); g.material.map.needsUpdate = true; shutterSpots.push({ g, cx, y: floorY, z, ry, side }); }
     else eyeSpots.push(new V3(cx + (R() - 0.5)*3.5, floorY + 1.3 + R()*1.2, z - side*0.15));
   }
   // safe room signs over the gate
@@ -462,6 +465,79 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
   const pin = new THREE.Mesh(new THREE.LatheGeometry(pts, 20), new THREE.MeshLambertMaterial({ color: '#e8e4dc' })); pin.position.set(-6, 0, 6); scene.add(pin);
   for (const y of [1.18, 1.27]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.152, 0.05, 20), new THREE.MeshLambertMaterial({ color: '#b3121a' })); b.position.set(-6, y, 6); scene.add(b); }
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 20), new THREE.MeshLambertMaterial({ color: '#111' })); base.position.set(-6, 0.06, 6); scene.add(base);
+}
+
+// ---------- real 3D props: CC0 models from Poly Haven (polyhaven.com), packed small for the headset ----------
+// Each one is placed in the same spot for every player. Where a prop stands in for one of the old boxes, the box
+// keeps doing the colliding and just stops being drawn once the model has loaded (so a slow load never leaves holes).
+// Props that are new get a plain invisible box to collide with, added now, before the monster maps the mall.
+const PROP_LIST = [];
+function propBox(x, y, z, sx, sy, sz) { addBox(x, y + sy/2, z, sx, sy, sz, 'prop'); }
+function hideBox(b) { if (b.im) { b.im.setMatrixAt(b.ii, new THREE.Matrix4().makeScale(0, 0, 0)); b.im.instanceMatrix.needsUpdate = true; } }
+function propMat(m, name) {
+  let s = m;
+  if (m.isMeshPhysicalMaterial) {   // (glass that bends light costs a whole extra render pass: plain see-through glass instead)
+    s = new THREE.MeshStandardMaterial();
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'color', 'roughness', 'metalness', 'transparent', 'opacity', 'side', 'name']) s[k] = m[k];
+    if (m.transmission > 0) { s.transparent = true; s.opacity = 0.22; s.depthWrite = false; }
+  }
+  s.metalness = Math.min(s.metalness, 0.35);   // (bare metal goes black in a mall with no reflections to show)
+  if (/glass/i.test(s.name) && name === 'hanging_industrial_lamp') { s.color.set('#fff2d6'); s.emissive = new THREE.Color('#ffcf8a'); s.emissiveIntensity = 1.6; s.opacity = 0.9; }
+  return s;
+}
+function placeProps(name, spots, after) {
+  new GLTFLoader().load('models/' + name + '.glb', gl => {
+    const tpl = gl.scene, done = new Map();
+    tpl.traverse(o => { if (o.isMesh) { if (!done.has(o.material)) done.set(o.material, propMat(o.material, name)); o.material = done.get(o.material); } });
+    for (const [x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, keep = -1] of spots) {
+      const o = tpl.clone(); o.position.set(x, y, z);
+      if (keep >= 0) o.children.slice().forEach((c, k) => { if (k !== keep) o.remove(c); else c.position.x = 0; });   // (just one part of a model)
+      o.rotation.set(rx, ry, 0, 'YXZ'); o.scale.set(sx, sy, sz);
+      scene.add(o); o.updateMatrixWorld(true); o.traverse(c => c.matrixAutoUpdate = false);
+      PROP_LIST.push(o);
+    }
+    if (after) after();
+  }, undefined, e => console.warn('prop ' + name + ' did not load', e));
+}
+{
+  const PI = Math.PI;
+  // benches: two old wooden benches on each of the bench boxes
+  placeProps('painted_wooden_bench', benchBoxes.flatMap((b, i) => [-0.56, 0.56].map(dx => [b.c[0] + dx, b.min.y, b.c[2], i % 2 ? PI : 0, 0.95, 1, 1.15])), () => benchBoxes.forEach(hideBox));
+  // a cash register on every shop counter, and on the old counter in the safe store
+  placeProps('cashregister_01', [...counterSpots.map(([x, z, side]) => [x - 0.07, 1, z, side > 0 ? PI : 0]), [3.1, 1, -24.3, PI]]);
+  // pulled-down roller shutters over some of the closed shops (in place of the old flat grilles)
+  for (const S of shutterSpots) propBox(S.cx, S.y, S.z - S.side*0.15, 5.6, 3.2, 0.3);
+  // (the model is two doors, one plain and one covered in graffiti: each shop gets one of them, stretched across its front)
+  placeProps('rollershutter_door', shutterSpots.map((S, i) => [S.cx, S.y, S.z, S.ry, 5.6/1.08, 3.2/2.4, 1, 0, i % 3 === 1 ? 1 : 0]), () => shutterSpots.forEach(S => S.g.visible = false));
+  // pairs of old metal bins against the walls between shops
+  const BINS = [[12.5, 1], [-12.5, -1], [-21.5, 1], [21.5, -1]];
+  for (const [x, sd] of BINS) propBox(x, 0, sd*(MZ - 0.33), 1.9, 0.9, 0.58);
+  placeProps('metal_trash_can', BINS.map(([x, sd]) => [x + sd*0.1, 0, sd*(MZ - 0.33), sd > 0 ? PI : 0]));
+  // rubbish bags spilling around them, and a couple left lying elsewhere
+  placeProps('trashbag', [[13.9, 0, MZ - 0.45, 0.6], [11.3, 0, MZ - 0.5, 2.1], [-13.8, 0, -MZ + 0.5, 1.2], [-20.2, 0, MZ - 0.42, 4], [-29.6, 0, 9, 2.6], [7.2, 0, -MZ + 0.45, 5.1]]);
+  // yellow wet-floor signs that nobody ever came back for
+  placeProps('wetfloorsign_01', [[2, 0, 8, 0.4], [-10.5, 0, -2.6, 1.2], [18, 0, 2.5, 2.5], [-22, 0, -14.5, 0.7], [4, UP, 19.6, 1.9]]);
+  // fire extinguishers: outside the safe store, inside it, and at the foot of a column
+  placeProps('korean_fire_extinguisher_01', [[-2.8, 0, -MZ + 0.22, 0], [4.65, 0, -22.95, PI], [6, 0, -16.64, 0]]);
+  // old clocks on the end walls, and one in the safe store
+  placeProps('wall_clock', [[-MX + 0.01, 3.2, -8, PI/2, 2], [MX - 0.01, 3.2, 8, -PI/2, 2], [2.4, 3.3, -29.99, 0, 1.5]]);
+  // a little food court at the east end: two tables, plastic chairs, one knocked over
+  propBox(27, 0, 11, 0.8, 0.86, 1.86); propBox(29.8, 0, 14.2, 1.86, 0.86, 0.8);
+  placeProps('outdoor_table_chair_set_01', [[27, 0, 11, 0], [29.8, 0, 14.2, PI/2]]);
+  placeProps('plastic_monobloc_chair_01', [[25.9, 0, 10.4, 1.4], [28.2, 0, 12.3, -2.3], [28.5, 0, 15.4, 0.9], [30.5, 0.33, 11.2, 0.6, 1, 1, 1, -PI/2]]);
+  // stacks of crates in the corners and in the secret rooms
+  for (const [x, z] of [[-30.6, -20.9], [30.6, 20.9]]) propBox(x, 0, z, 1.2, 0.72, 0.56);
+  propBox(-29.3, 0, -21.2, 0.55, 0.25, 0.45); propBox(29.3, 0, 21.2, 0.55, 0.5, 0.45); propBox(-35.6, UP, 17.1, 1.2, 0.47, 0.56);
+  placeProps('wooden_crate_02', [[-30.6, 0, -20.9, PI/2], [30.6, 0, 20.9, -PI/2], [-35.6, UP, 17.1, PI/2]]);
+  placeProps('plastic_crate_02', [[-30.8, 0.46, -20.9, 0.2], [-29.3, 0, -21.2, -0.15], [30.5, 0.46, 20.85, 1.3], [29.3, 0, 21.2, 0.1], [29.3, 0.25, 21.2, 0.5]]);
+  // rusty metal shelving units in the back room and the nest
+  for (const [x, z] of [[-25.9, MZ + SD + 4.15], [-24.4, MZ + SD + 4.15], [35, 2.65]]) propBox(x, 0, z, 0.94, 1.9, 0.62);
+  placeProps('worn_metal_rack', [[-25.9, 0, MZ + SD + 4.15, PI], [-24.4, 0, MZ + SD + 4.15, PI], [35, 0, 2.65, PI]]);
+  // hanging metal lamps: over the two flickering lights (on long cables), in the safe store, and in four of the shops
+  const LAMPS = [[-18, 5.5, -6, TOP], [17, 5.5, 9, TOP], [0, 4.5, -26.2], ...[[-8, 1], [8, 1], [-17, -1], [17, -1]].map(([x, sd]) => [x, 4.2, sd*(MZ + 0.5 + SD/2)])];
+  placeProps('hanging_industrial_lamp', LAMPS.map(([x, y, z]) => [x, y, z, 0.4]));
+  const cable = new THREE.MeshLambertMaterial({ color: '#111' });
+  for (const [x, y, z, top] of LAMPS) if (top) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, top - y, 4), cable); c.position.set(x, (top + y)/2, z); scene.add(c); }
 }
 
 // the store's rolling gate and the buttons beside it (one inside, one outside)
