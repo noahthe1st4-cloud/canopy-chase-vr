@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hollow Canopy VR</title>
+<title>Vanilla VR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Press+Start+2P&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -37,9 +37,9 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <body>
 <div id="splash" role="button" tabindex="0" aria-label="Enter the game">
   <div class="win">
-    <div class="tb"><span>HOLLOW_CANOPY.EXE</span><b>_</b><b>X</b></div>
+    <div class="tb"><span>VANILLA.EXE</span><b>_</b><b>X</b></div>
     <div class="body">
-      <h2 class="logo">HOLLOW<br>CANOPY</h2>
+      <h2 class="logo">VANILLA</h2>
       <div class="tag">~*~ a vr mall horror game ~*~</div>
       <img id="face" src="pixelface.png" alt="" width="64" height="85">
       <div id="bar"><i></i></div>
@@ -516,6 +516,8 @@ function startAudio() {
   } catch (e) { ac = null; }
 }
 function tone(type, f0, f1, t, dur, vol, filt) {
+  // no arcade bleeps: short, high square/triangle blips (coins, buttons, jingles, level-ups, ka-chings) are silent
+  if ((type === 'square' || type === 'triangle') && Math.max(f0, f1) >= 300 && dur < 1) return;
   const o = ac.createOscillator(); o.type = type;
   o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   const g = ac.createGain();
@@ -527,6 +529,55 @@ function tone(type, f0, f1, t, dur, vol, filt) {
 function scream() {
   if (!ac) return; const t = ac.currentTime;
   tone('sawtooth', 880, 300, t, 0.9, 0.12, 2500); tone('sawtooth', 932, 290, t, 0.9, 0.1, 2500); tone('square', 60, 30, t, 0.6, 0.25, 300);
+}
+// ---- the spider's voice: it cries. Sobs through a throat (formant filters), shaky gasps, and something much deeper underneath
+let noiseBuf = null;
+function noiseSrc() {
+  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate*2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1; }
+  const s = ac.createBufferSource(); s.buffer = noiseBuf; return s;
+}
+function voice(t, dur, f0, f1, vol, vib = 6, form = [700, 1150]) {
+  const o = ac.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const lfo = ac.createOscillator(); lfo.frequency.value = vib; const lg = ac.createGain(); lg.gain.value = f0*0.035; lfo.connect(lg).connect(o.frequency);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol, t + dur*0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  for (const [f, q, a] of [[form[0], 5, 3], [form[1], 7, 2], [2700, 9, 0.8]]) {
+    const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q;
+    const ga = ac.createGain(); ga.gain.value = a; o.connect(b).connect(ga).connect(g);
+  }
+  g.connect(master); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+}
+function breath(t, dur, vol, f0, f1) {
+  const s = noiseSrc(), b = ac.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = 1.2;
+  b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur*0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(b).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+}
+// a fit of sobbing: shaky gasps in, broken sobs out, sometimes ending in a long falling wail
+function cry(vol) {
+  if (!ac || vol < 0.03) return;
+  let t = ac.currentTime + 0.02;
+  const base = 320 + Math.random()*110, n = 3 + Math.floor(Math.random()*3);
+  for (let i = 0; i < n; i++) {
+    breath(t, 0.2, 0.16*vol, 1200, 2600);                                   // a hitching gasp
+    if (Math.random() < 0.5) breath(t + 0.1, 0.12, 0.12*vol, 1500, 2900);
+    t += 0.24;
+    const d = 0.3 + Math.random()*0.4, f = base*(0.9 + Math.random()*0.3);
+    voice(t, d, f*1.18, f*0.78, 0.08*vol, 7 + Math.random()*5);              // the sob, cracking as it falls
+    voice(t, d, f*0.5, f*0.36, 0.05*vol, 4.5, [450, 850]);                    // and something far too deep under it
+    t += d + 0.04 + Math.random()*0.14;
+  }
+  if (Math.random() < 0.55) { voice(t, 1.8, base*1.35, base*0.5, 0.075*vol, 5); voice(t, 1.8, base*0.68, base*0.25, 0.04*vol, 4, [450, 850]); }
+}
+// the jump scare: a crying shriek right in your face
+function shriek(vol) {
+  if (!ac || vol < 0.03) return;
+  const t = ac.currentTime;
+  voice(t, 1.3, 980, 480, 0.32*vol, 12, [950, 1800]); voice(t, 1.3, 1030, 455, 0.24*vol, 15, [1100, 2300]);
+  voice(t, 1.1, 260, 105, 0.3*vol, 8, [500, 900]);
+  breath(t, 0.7, 0.45*vol, 3500, 900);
+  tone('sawtooth', 75, 32, t, 0.9, 0.32*vol, 320);
 }
 function audioTick(dt) {
   if (!ac || !master) return;
@@ -1454,7 +1505,7 @@ function gainXP(n, why) {
     levelUpFx(reward, stageOf(myLevel) !== was ? stageOf(myLevel) : null);
     sendProf?.(myProf()); refreshBoard(); if (accReady) drawAcc();
   }
-  drawWrist(); if (pcPage === 'MUTATE') pcDraw();
+  drawWrist(); if (pcPage === 'MUTATIONS') pcDraw();
 }
 function levelUpFx(reward, stage) {
   headWorld(tA);
@@ -1499,7 +1550,7 @@ function objEvent(ev, amt = 1) {
     setTimeout(() => flash('NEW OBJECTIVE: ' + curObj().t, 'rgba(30,50,70,.92)'), 2600);
     if (ac) { const t = ac.currentTime; tone('triangle', 660, 660, t, 0.15, 0.08); tone('triangle', 990, 990, t + 0.12, 0.3, 0.08); }
   }
-  if (Math.floor(objState.p) !== before || objState.p === 0) { store('cc_obj', JSON.stringify({ i: objState.i, p: Math.floor(objState.p) })); drawWrist(); if (pcPage === 'MUTATE') pcDraw(); }
+  if (Math.floor(objState.p) !== before || objState.p === 0) { store('cc_obj', JSON.stringify({ i: objState.i, p: Math.floor(objState.p) })); drawWrist(); if (pcPage === 'MUTATIONS') pcDraw(); }
 }
 // ----- surviving -----
 let chaseStart = 0, wasSafeXP = true, roundOut = 0;
@@ -1540,7 +1591,7 @@ function secretTick(head) {
     foundSecrets.add(S.id); store('cc_secret', [...foundSecrets].join(','));
     gainXP(150, 'SECRET ROOM FOUND: ' + S.name);
     if (ac) { const t = ac.currentTime; tone('sine', 220, 110, t, 1.6, 0.12, 900); tone('triangle', 330, 340, t + 0.3, 1.2, 0.05, 1200); }
-    if (pcPage === 'MUTATE') pcDraw();
+    if (pcPage === 'MUTATIONS') pcDraw();
   }
 }
 const wristCanvas = document.createElement('canvas'); wristCanvas.width = 256; wristCanvas.height = 192;
@@ -2037,7 +2088,41 @@ function lurkBrain(dt) {
   LK.stuckT = moved < step*0.3 ? LK.stuckT + dt : 0;
 }
 const tA2 = new V3(), tA3 = new V3(), tA4 = new V3(), tA5 = new V3();
-const kS1 = new V3(), kS2 = new V3(), kS3 = new V3(), kS4 = new V3();   // the spider's kill
+const kS1 = new V3(), kS2 = new V3(), kS3 = new V3(), kS4 = new V3(), kS5 = new V3();   // the spider's kill
+// The spider's kill is a jump scare: its face snaps right up to yours, shaking and shrieking, then everything cuts to black
+const SCARE_HIT = 1.05, SCARE_END = 2.8;
+function spiderScare(fwdX, fwdZ, rX, rZ, now) {
+  const K = LK.kill, k = (now - K.t0)/1000;
+  let V;
+  if (K.v === selfId && dead) V = headWorld(kS1);
+  else if (peers.get(K.v)?.has) V = kS1.copy(peers.get(K.v).avatar.position);
+  else V = kS1.copy(K.vpos);
+  // whichever way it was going, it snaps round to face you
+  if (!K.faced) { K.faced = 1; LK.yaw = LK.netYaw = Math.atan2(-(V.x - LK.pos.x), -(V.z - LK.pos.z)); fwdX = -Math.sin(LK.yaw); fwdZ = -Math.cos(LK.yaw); rX = -fwdZ; rZ = fwdX; }
+  const face = kS2.set(V.x - fwdX*0.3, V.y - 0.06, V.z - fwdZ*0.3);                   // its mouth stops 30 cm from your face
+  const rest = kS3.set(LK.pos.x + fwdX*SPIDER_MOUTH_F, LK.pos.y + SPIDER_MOUTH_H, LK.pos.z + fwdZ*SPIDER_MOUTH_F);
+  const R = kS5;
+  if (k < 0.12) R.lerpVectors(rest, face, k/0.12);                                     // SNAP
+  else if (k < SCARE_HIT) {                                                             // shaking violently, right in your face
+    const j = 0.05*(1 - (k - 0.12)/1.2);
+    R.copy(face).add(kS4.set((Math.random() - 0.5)*j + rX*Math.sin(k*60)*0.025, (Math.random() - 0.5)*j, (Math.random() - 0.5)*j + rZ*Math.sin(k*60)*0.025));
+  } else if (k < 2.2) R.copy(face);
+  else R.lerpVectors(face, rest, clamp((k - 2.2)/0.6, 0, 1));
+  // it doesn't tip over to reach you: it shoves its whole body straight at you so its face stays level with yours
+  lkSpider.rotation.order = 'YXZ'; lkSpider.rotation.set(0, LK.yaw, 0);
+  lkSpider.position.copy(LK.pos).add(kS4.copy(R).sub(rest));
+  const d = V.distanceTo(eyeH), me = K.v === selfId;
+  if (!K.scared) {
+    K.scared = 1; shriek(me ? 1 : near(d, 30));
+    if (me) { hitFlash.material.color.set('#ffffff'); hitFlash.material.opacity = 0.5; for (const h of hands) pulse(h, 1, 1000); }
+  }
+  if (k > SCARE_HIT && !K.bit) {                                                        // it bites: cut to black
+    K.bit = 1; crunch(me ? 1 : near(d, 25));
+    spray(V, kS4.set(-fwdX, 0.4, -fwdZ), 40, 2.2, 0.9);
+    if (me) { blackout.visible = true; blackout.material.opacity = 1; bloodOnScreen(1); }
+  }
+  if (k > SCARE_END) { LK.kill = null; LK.st = 'idle'; LK.idleT = 2.5; }
+}
 // where its victim dangles: the spider holds you further out, pinned in front of its face
 const lkHang = out => { const d = lkSpider ? 2.0 : 0.95; return out.set(LK.pos.x - Math.sin(LK.yaw)*d, LK.pos.y + (lkSpider ? 1.85 : 1.7), LK.pos.z - Math.cos(LK.yaw)*d); };
 function startKill(id, head) {
@@ -2050,7 +2135,7 @@ function beginKill(id, head) {
   deadUntil.set(id, performance.now() + 11000);
   tA.copy(LK.pos); headWorld(tB);
   const d = tA.distanceTo(tB);
-  if (id === selfId) startDeath(); else { roarAt(d); }
+  if (id === selfId) startDeath(); else if (!lkSpider) roarAt(d);   // (the spider shrieks instead: see spiderScare)
 }
 function roarAt(d) { if (!ac) return; const v = near(d, 35); if (v < 0.03) return; const t = ac.currentTime; tone('sawtooth', 140, 45, t, 1.6, 0.25*v, 900); tone('square', 70, 30, t, 1.2, 0.2*v, 300); }
 
@@ -2062,16 +2147,26 @@ function startDeath() {
   tB.set(tA.x - LK.pos.x, 0, tA.z - LK.pos.z); if (tB.lengthSq() < 1e-4) tB.set(-Math.sin(LK.yaw), 0, -Math.cos(LK.yaw)); tB.normalize();
   const P = dead.p.copy(LK.pos).addScaledVector(tB, 1.25);
   P.y = Math.max(groundAt(P.x, P.z, LK.pos.y + 0.5), LK.pos.y) + 0.32;
+  if (lkSpider) P.y = Math.max(P.y + 0.6, tA.y);   // the spider leaves you standing, frozen, at your own height
   camera.getWorldDirection(tC);
   turnBy(Math.atan2(-(LK.pos.x - P.x), -(LK.pos.z - P.z)) - Math.atan2(-tC.x, -tC.z));
   headWorld(tA); rig.position.add(tC.copy(P).sub(tA)); rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
   dead.s = headWorld(new V3());
-  roar(); hitFlash.material.opacity = 0.8;
+  if (!lkSpider) { roar(); hitFlash.material.opacity = 0.8; }
   for (const h of hands) { pulse(h, 1, 600); h.wasTouch = false; }
 }
 function deathTick(dt) {
   const k = (performance.now() - dead.t0)/1000;
   if (dead.kind === 'held' || dead.kind === 'gate') { heldTick(k); return; }
+  if (lkSpider) {
+    // the spider's jump scare: you're frozen where you stood, shaking, until it bites and everything goes black
+    const T = tA3.copy(dead.s || headWorld(tA3));
+    if (k < SCARE_HIT) { T.x += (Math.random() - 0.5)*0.02; T.y += (Math.random() - 0.5)*0.02; T.z += (Math.random() - 0.5)*0.02; }
+    headWorld(tA); rig.position.add(tB.copy(T).sub(tA)); rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
+    if (k > SCARE_HIT) { blackout.visible = true; blackout.material.opacity = 1; }
+    if (k > SCARE_END - 0.2) { dead = null; respawn(); flash('IT GOT YOU. You woke up in the safe store.', 'rgba(80,10,10,.9)'); }
+    return;
+  }
   // it holds you up off the ground by the throat, face to face; when it's done it lets you drop
   lkHang(tA2);
   const T = tA3;
@@ -2121,7 +2216,7 @@ function lurkTick(dt) {
   }
   // it's after you: red edges, a scream the moment it sees you
   const onMe = LK.st === 'chase' && LK.tgt === selfId && !!mode;
-  if (onMe && !chasedMe) { roar(); flash('IT SEES YOU. RUN TO THE SAFE STORE!', 'rgba(110,0,0,.92)'); for (const h of hands) pulse(h, 0.8, 300); }
+  if (onMe && !chasedMe) { if (lkSpider) shriek(0.55); else roar(); flash('IT SEES YOU. RUN TO THE SAFE STORE!', 'rgba(110,0,0,.92)'); for (const h of hands) pulse(h, 0.8, 300); }
   chaseXP(onMe);
   chasedMe = onMe; vignette.visible = onMe || !!dead;
   if (vignette.visible) vignette.material.opacity = 0.75 + 0.25*Math.sin(now/200);
@@ -2146,7 +2241,8 @@ function lurkTick(dt) {
   // the kill: it lifts you off the ground by the throat, punches into your chest, pulls your heart out still beating,
   // holds it up in front of your face, and crushes it
   guts.visible = false;
-  if (LK.kill) {
+  if (LK.kill && lkSpider) spiderScare(fwdX, fwdZ, rX, rZ, now);
+  else if (LK.kill) {
     const K = LK.kill, k = (now - K.t0)/1000;
     let V;
     if (K.v === selfId && dead) V = headWorld(tA);
@@ -2166,20 +2262,6 @@ function lurkTick(dt) {
     else if (k < 3.2) R.lerpVectors(chest, show, ease((k - 2.4)/0.8));                               // pulls it out
     else if (k < 5.4) R.copy(show).add(tA5.set(Math.sin(k*40)*0.004*(k > 4.6 ? 4 : 1), 0.05*ease((k - 3.2)/0.6), 0));   // holds it up for you to see, then squeezes
     else R.lerpVectors(show, rest1, ease((k - 5.4)/0.8));
-    if (lkSpider) {
-      // the spider does it with its jaws: R is where its mouth goes, and its whole body bends and lunges to put it there
-      const mRest = kS1.set(LK.pos.x + fwdX*SPIDER_MOUTH_F, LK.pos.y + SPIDER_MOUTH_H, LK.pos.z + fwdZ*SPIDER_MOUTH_F);
-      const coil = kS2.set(LK.pos.x + fwdX*0.75, LK.pos.y + 2.3, LK.pos.z + fwdZ*0.75);         // rears back, shaking
-      const face = kS3.set(V.x - fwdX*0.55, V.y - 0.1, V.z - fwdZ*0.55);                         // right in front of your face
-      const shake = (a, b) => tA5.set(rX*a, b, rZ*a);
-      if (k < 1.2) R.lerpVectors(mRest, coil, ease(k/1.0)).add(shake(Math.sin(k*47)*0.02, Math.sin(k*61)*0.01));
-      else if (k < 1.4) R.lerpVectors(coil, chest, ease((k - 1.2)/0.2));                       // strikes into your chest
-      else if (k < 2.4) R.copy(chest).add(shake(Math.sin(k*26)*0.09, Math.sin(k*19)*0.04)).addScaledVector(kS4.set(fwdX, 0, fwdZ), 0.06);   // thrashes, burrowing in
-      else if (k < 3.2) R.lerpVectors(chest, face, ease((k - 2.4)/0.8));                       // rips back out with your heart in its jaws
-      else if (k < 5.4) R.copy(face).add(shake(Math.sin(k*40)*(k > 4.6 ? 0.035 : 0.004), 0.04*ease((k - 3.2)/0.6) - (k > 4.6 && k < 5.1 ? 0.06*Math.abs(Math.sin(k*28)) : 0)));   // shows you, then chomps
-      else R.lerpVectors(face, mRest, ease((k - 5.4)/0.8));
-      spiderReach(R);
-    }
     if (k > 1.38 && !K.bit) {                                                                         // impact
       K.bit = 1;
       spray(chest, tA5.set(-fwdX, 0.3, -fwdZ), 60, 2.4, 0.8);
@@ -2220,8 +2302,9 @@ function lurkTick(dt) {
   if (lkSmoke > 0.12) { lkSmoke = 0; tA.copy(lkAv.position).add(new V3(fwdX*0.35*LS, -0.1*LS, fwdZ*0.35*LS)); emit(tA, '#2a2230', 0.3, 1.6, -0.3); }
   if (ac && mode && ac.currentTime > lkGrowlNext && !LK.kill) {
     const d = lkAv.position.distanceTo(eyeH);
-    if (d < 30) growl(near(d, 30)*(LK.st === 'chase' ? 1.4 : 1));
-    lkGrowlNext = ac.currentTime + (LK.st === 'chase' ? 1.2 + Math.random() : 3 + Math.random()*5);
+    // the spider cries as it roams (louder, more often, while it hunts you); the old body growled
+    if (lkSpider) { if (d < 35) cry(near(d, 35)*(LK.st === 'chase' ? 1.3 : 0.9)); lkGrowlNext = ac.currentTime + (LK.st === 'chase' ? 2.5 + Math.random()*1.5 : 5 + Math.random()*6); }
+    else { if (d < 30) growl(near(d, 30)*(LK.st === 'chase' ? 1.4 : 1)); lkGrowlNext = ac.currentTime + (LK.st === 'chase' ? 1.2 + Math.random() : 3 + Math.random()*5); }
   }
   deathFade(dt);
 }
@@ -3609,7 +3692,7 @@ function refreshBoard() {
   const x = boardCanvas.getContext('2d');
   x.fillStyle = '#0c0b0d'; x.fillRect(0, 0, 1024, 576);
   x.strokeStyle = '#3a1214'; x.lineWidth = 8; x.strokeRect(4, 4, 1016, 568);
-  x.fillStyle = '#c1121f'; x.font = '72px Creepster, cursive'; x.fillText('Hollow Canopy', 48, 94);
+  x.fillStyle = '#c1121f'; x.font = '72px Creepster, cursive'; x.fillText('Vanilla', 48, 94);
   x.fillStyle = '#e8e0d0'; x.font = '700 34px Nunito, sans-serif';
   x.fillText('Room: ' + (roomName || '—') + '    Players: ' + (peers.size + 1) + '/' + MAX_PLAYERS, 48, 145);
   const list = [{ id: selfId, name: stageOf(myLevel)[1] + ' ' + myLevel + '  ' + myName + ' (you)', color: myColor }, ...[...peers.values()].map(p => ({ id: p.id, name: stageOf(p.level || 1)[1] + ' ' + (p.level || 1) + '  ' + p.name, color: p.color }))];
@@ -3864,7 +3947,7 @@ function voiceTick() {
 }
 
 // ---------- the computer: press its keys with your hands to change room, name, colour, turning and mic ----------
-const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'MUTATE', 'HELP'];
+const PAGES = ['ROOM', 'NAME', 'COLOR', 'TURN', 'MIC', 'MUTATIONS', 'HELP'];
 let pcPage = 'ROOM', pcNote = '';
 const pcBuf = { ROOM: '', NAME: '', COLOR: '' };
 var pcCtx = null;   // var: refreshBoard may call pcDraw before this section has run
@@ -3885,7 +3968,9 @@ function pcDraw() {
   PAGES.forEach((pg, i) => {
     const tx = 12 + i*144;
     x.fillStyle = pg === pcPage ? G : '#0c2413'; x.fillRect(tx, 18, 136, 52);
-    x.fillStyle = pg === pcPage ? '#030a05' : G; x.textAlign = 'center'; x.fillText(pg, tx + 68, 45);
+    x.fillStyle = pg === pcPage ? '#030a05' : G; x.textAlign = 'center';
+    x.font = '700 ' + Math.min(30, Math.floor(30*126/x.measureText(pg).width*(parseInt(x.font.match(/(\d+)px/)[1])/30))) + 'px "Courier New", monospace';   // long names shrink to fit their tab
+    x.fillText(pg, tx + 68, 45); x.font = '700 30px "Courier New", monospace';
   });
   x.textAlign = 'left';
   let y = 120;
@@ -3926,7 +4011,7 @@ function pcDraw() {
     line(opt(snapDeg === 30, '4 30') + '  ' + opt(snapDeg === 45, '5 45') + '  ' + opt(snapDeg === 90, '6 90'));
     line('SMOOTH SPEED:', DIM, 28);
     line(opt(smoothSpeed === 90, '7 SLOW') + ' ' + opt(smoothSpeed === 150, '8 MEDIUM') + ' ' + opt(smoothSpeed === 240, '9 FAST'));
-  } else if (pcPage === 'MUTATE') {
+  } else if (pcPage === 'MUTATIONS') {
     const lv = levelOf(totalXP), st = stageOf(lv.L);
     line(st[1] + '  ·  MUTATION LV ' + lv.L + (lv.L >= MAX_LEVEL ? '  (MAX)' : '   ' + lv.into + ' / ' + lv.need), st[2], 36);
     x.fillStyle = '#14101c'; x.fillRect(36, y - 26, 950, 24); x.fillStyle = st[2]; x.fillRect(36, y - 26, lv.L >= MAX_LEVEL ? 950 : 950*lv.into/lv.need, 24); y += 14;
@@ -3957,6 +4042,7 @@ function pcDraw() {
   }
   x.fillStyle = DIM; x.font = '700 24px "Courier New", monospace';
   x.fillText(pcNote || 'PRESS THE KEYS WITH YOUR HANDS', 36, H - 34);
+  x.textAlign = 'right'; x.fillStyle = G; x.font = '700 26px "Courier New", monospace'; x.fillText('VANILLA', W - 30, H - 34); x.textAlign = 'left';   // the game's name
   pcTex.needsUpdate = true;
 }
 
@@ -4095,7 +4181,7 @@ function pcPress(label) {
     setMyColor('#' + rgb.map(v => Math.round(v*255/9).toString(16).padStart(2, '0')).join(''));
     return;
   }
-  if (pcPage === 'MUTATE') {
+  if (pcPage === 'MUTATIONS') {
     if (label !== '1') return;
     const lv = levelOf(totalXP), left = lv.need - lv.into, cost = buyCost();
     if (lv.L >= MAX_LEVEL) { pcNote = 'YOU CAN\'T MUTATE ANY FURTHER'; return; }
@@ -4305,7 +4391,7 @@ function artTick(dt) {
       if (ac) { const s = ac.currentTime; tone('sine', 180, 1400, s, 0.5, 0.1, 3000); tone('triangle', 1760, 1760, s + 0.45, 0.6, 0.06); squelch(0.25); }
       gainXP(T.xp, 'ARTIFACT: ' + T.n);
       objEvent('artifact');
-      if (pcPage === 'MUTATE') pcDraw();
+      if (pcPage === 'MUTATIONS') pcDraw();
     }
   }
 }
@@ -4551,7 +4637,7 @@ function lootTick(dt) {
     const on = S.alarm > 0;
     if (on) {
       S.alarm -= dt;
-      if (ac && mode && (S.beat || 0) < t) { S.beat = t + 0.45; const v = 0.03 + near(S.door.distanceTo(eyeH), 30)*0.1; tone('square', 960, 640, ac.currentTime, 0.4, v, 1800); }
+      if (ac && mode && (S.beat || 0) < t) { S.beat = t + 0.45; const v = 0.03 + near(S.door.distanceTo(eyeH), 30)*0.1; tone('sine', 960, 560, ac.currentTime, 0.42, v*1.6); }   // a siren wail
     }
     S.lamp.material.opacity = on ? (Math.floor(t*6) % 2 ? 0.9 : 0.15) : 0;
     S.bulb.material.emissiveIntensity = on ? (Math.floor(t*6) % 2 ? 1.4 : 0.2) : 0.15;
@@ -4597,7 +4683,7 @@ let pickTimer = 0, wasSafe = true;
 // and say what went wrong once, so it can be reported
 // Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
 // minutes, look at the live page; if it's newer, reload now (or, in VR, say so and reload the moment they leave VR)
-const BUILD = 'b39';
+const BUILD = 'b41';
 let updateReady = false;
 async function checkUpdate() {
   if (updateReady || document.hidden || location.protocol === 'file:') return;
