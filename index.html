@@ -513,7 +513,20 @@ function startAudio() {
     n.connect(bp).connect(wg).connect(master); n.start();
     const lfo = ac.createOscillator(); lfo.frequency.value = 0.06;
     const lg = ac.createGain(); lg.gain.value = 260; lfo.connect(lg).connect(bp.frequency); lfo.start();
+    loadSfx();
   } catch (e) { ac = null; }
+}
+// recorded sounds: the spider's real screams (scream.wav for the jump scare, shriek.wav when it spots you)
+const SFX = {};
+function loadSfx() {
+  for (const n of ['scream', 'shriek'])
+    fetch(n + '.wav').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX[n] = buf; }).catch(e => console.warn('could not load ' + n, e));
+}
+function playSfx(n, vol, rate = 1, at = 0) {
+  if (!ac || !SFX[n] || vol < 0.01) return false;
+  const s = ac.createBufferSource(); s.buffer = SFX[n]; s.playbackRate.value = rate;
+  const g = ac.createGain(); g.gain.value = vol; s.connect(g).connect(master); s.start(ac.currentTime + at);
+  return true;
 }
 function tone(type, f0, f1, t, dur, vol, filt) {
   // no arcade bleeps: short, high square/triangle blips (coins, buttons, jingles, level-ups, ka-chings) are silent
@@ -571,9 +584,11 @@ function cry(vol) {
   if (Math.random() < 0.55) { voice(t, 1.8, base*1.35, base*0.5, 0.075*vol, 5); voice(t, 1.8, base*0.68, base*0.25, 0.04*vol, 4, [450, 850]); }
 }
 // the jump scare: a crying shriek right in your face
-function shriek(vol) {
+function shriek(vol, which = 'scream') {
   if (!ac || vol < 0.03) return;
-  const t = ac.currentTime;
+  // the real recorded scream, with a slowed-down copy underneath so it sounds too big to be human
+  if (playSfx(which, 1.0*vol)) { playSfx(which, 0.45*vol, 0.72); tone('sawtooth', 75, 32, ac.currentTime, 0.9, 0.3*vol, 320); return; }
+  const t = ac.currentTime;   // (until the recording has loaded: the synthesized one)
   voice(t, 1.3, 980, 480, 0.32*vol, 12, [950, 1800]); voice(t, 1.3, 1030, 455, 0.24*vol, 15, [1100, 2300]);
   voice(t, 1.1, 260, 105, 0.3*vol, 8, [500, 900]);
   breath(t, 0.7, 0.45*vol, 3500, 900);
@@ -2216,7 +2231,7 @@ function lurkTick(dt) {
   }
   // it's after you: red edges, a scream the moment it sees you
   const onMe = LK.st === 'chase' && LK.tgt === selfId && !!mode;
-  if (onMe && !chasedMe) { if (lkSpider) shriek(0.55); else roar(); flash('IT SEES YOU. RUN TO THE SAFE STORE!', 'rgba(110,0,0,.92)'); for (const h of hands) pulse(h, 0.8, 300); }
+  if (onMe && !chasedMe) { if (lkSpider) shriek(0.6, 'shriek'); else roar(); flash('IT SEES YOU. RUN TO THE SAFE STORE!', 'rgba(110,0,0,.92)'); for (const h of hands) pulse(h, 0.8, 300); }
   chaseXP(onMe);
   chasedMe = onMe; vignette.visible = onMe || !!dead;
   if (vignette.visible) vignette.material.opacity = 0.75 + 0.25*Math.sin(now/200);
@@ -4683,7 +4698,7 @@ let pickTimer = 0, wasSafe = true;
 // and say what went wrong once, so it can be reported
 // Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
 // minutes, look at the live page; if it's newer, reload now (or, in VR, say so and reload the moment they leave VR)
-const BUILD = 'b41';
+const BUILD = 'b42';
 let updateReady = false;
 async function checkUpdate() {
   if (updateReady || document.hidden || location.protocol === 'file:') return;
