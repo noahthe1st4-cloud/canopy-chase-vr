@@ -68,11 +68,11 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>.</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Spider model by <a href="https://sketchfab.com/maxiezeuz">Mutant</a> (<a href="https://sketchfab.com/3d-models/spider-6d209682a8434fc68505fa48d834ae0b">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Textures from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b45';   // bump on every upload: players on older copies get updated
+const BUILD = 'b46';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 {
@@ -313,34 +313,67 @@ const PED = { x: -2.6, z: -26.2, top: 1.14 };
 addBox(PED.x, PED.top/2, PED.z, 1.3, PED.top, 1.3, 'pedestal');
 
 const eyeSpots = [];   // dark shop windows where eyes can watch you
-// Weathering, worked out per pixel from where it is in the world (so it never stretches on big walls): blotchy grime,
-// water stains running down, and the dark corners where walls meet floors and ceilings. Cheap enough for a headset.
-function weather(mat, amount = 1) {
+// Real surfaces: CC0 textures from Poly Haven (polyhaven.com), each a colour map and a bump (normal) map, laid out in
+// real-world metres from where each pixel is in the world, so they never stretch on boxes of any size.
+const TEXL = new THREE.TextureLoader();
+function surf(name, metres, gain = 2.6, sat = 1) {
+  const S = { k: 1/metres, gain, sat, on: { value: 0 } };
+  let n = 0; const done = () => { if (++n === 2) S.on.value = 1; };   // (plain colours until both have loaded)
+  S.d = TEXL.load('tex/' + name + '_d.jpg', done); S.n = TEXL.load('tex/' + name + '_n.jpg', done);
+  for (const t of [S.d, S.n]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); }
+  S.d.colorSpace = THREE.SRGBColorSpace;
+  return S;
+}
+const SURF = {
+  tiles: surf('dirty_tiles', 2.26, 5.2, 0.22),   // (terracotta in the photo: mostly washed out to an old beige)
+  plaster: surf('painted_plaster_wall', 2.0), concrete: surf('concrete', 4.0, 2.2),
+  brushed: surf('brushed_concrete', 2.5, 2.2), shutter: surf('painted_metal_shutter', 2.0), rust: surf('rusty_metal_02', 1.0, 2.4), wood: surf('wood_floor_worn', 2.0, 2.4)
+};
+// Weathering on top, worked out per pixel from where it is in the world: blotchy grime, water stains running down,
+// and the dark corners where walls meet floors and ceilings. Cheap enough for a headset.
+function weather(mat, amount = 1, S = null) {
+  mat.customProgramCacheKey = () => 'weather' + (S ? 'T' : '');
   mat.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpW = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpW = instanceMatrix*wpW;\n#endif\nvWP = (modelMatrix*wpW).xyz;');
+    if (S) Object.assign(sh.uniforms, { uD: { value: S.d }, uN: { value: S.n }, uK: { value: S.k }, uGain: { value: S.gain }, uSat: { value: S.sat }, uOn: S.on });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nvarying vec3 vWN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpW = vec4(transformed, 1.0);\nvec3 wnW = objectNormal;\n#ifdef USE_INSTANCING\nwpW = instanceMatrix*wpW;\nwnW = mat3(instanceMatrix)*wnW;\n#endif\nvWP = (modelMatrix*wpW).xyz;\nvWN = normalize(mat3(modelMatrix)*wnW);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWP;
+varying vec3 vWN;
+${S ? 'uniform sampler2D uD; uniform sampler2D uN; uniform float uK; uniform float uGain; uniform float uSat; uniform float uOn;\nvec2 tUV; vec3 tT; vec3 tB;' : ''}
 float wh(vec3 p) { p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
 float wn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
   return mix(mix(mix(wh(i), wh(i + vec3(1,0,0)), f.x), mix(wh(i + vec3(0,1,0)), wh(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(wh(i + vec3(0,0,1)), wh(i + vec3(1,0,1)), f.x), mix(wh(i + vec3(0,1,1)), wh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+${S ? `{ vec3 an = abs(vWN);   // which way this face points picks which two world axes the texture runs along
+  if (an.y > max(an.x, an.z)) { tUV = vWP.xz; tT = vec3(1,0,0); tB = vec3(0,0,1); }
+  else if (an.x > an.z) { tUV = vec2(vWP.z, vWP.y); tT = vec3(0,0,1); tB = vec3(0,1,0); }
+  else { tUV = vWP.xy; tT = vec3(1,0,0); tB = vec3(0,1,0); }
+  tUV *= uK;
+  vec3 tc = texture2D(uD, tUV).rgb; tc = mix(vec3(dot(tc, vec3(0.3, 0.59, 0.11))), tc, uSat);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*tc*uGain, uOn); }` : ''}
 { float g = wn(vWP*1.1)*0.62 + wn(vWP*5.3)*0.38;
   float streak = smoothstep(0.55, 0.9, wn(vWP*vec3(7.0, 0.35, 7.0)));
   float ao = min(smoothstep(0.0, 0.75, abs(vWP.y)), smoothstep(0.0, 0.75, abs(vWP.y - ${UP.toFixed(2)})));
   vec3 c = diffuseColor.rgb*(0.78 + 0.36*g);
   c = mix(c, c*vec3(0.62, 0.55, 0.45), streak*0.55);
-  diffuseColor.rgb = mix(diffuseColor.rgb, c*mix(0.55, 1.0, ao), ${amount.toFixed(2)}); }`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, c*mix(0.55, 1.0, ao), ${amount.toFixed(2)}); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${S ? `if (uOn > 0.5) {   // the bumps: grout, cracks, flaking paint, rust
+  vec3 tn = texture2D(uN, tUV).xyz*2.0 - 1.0; tn.xy *= 0.9;
+  vec3 nW = normalize(tT*tn.x + tB*tn.y + vWN*tn.z);
+  normal = normalize((viewMatrix*vec4(nW, 0.0)).xyz);
+}` : ''}`);
   };
   return mat;
-}
+}const TYPE_SURF = { wall: 'plaster', slab: 'brushed', step: 'brushed', column: 'concrete', rail: 'rust', kiosk: 'wood', shelf: 'wood', wood: 'wood', planter: 'wood' };
 const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#d9d2c4', step: '#2a2b2f', kiosk: '#4a3426', glass: '#3c4a55', planter: '#5a4a3a', shelf: '#3e3229', wood: '#5a4030', dark: '#18181b' };
 {
   const geo = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.55, 0.55, 1, 18), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
   for (const type in TYPE_COL) {
     const list = boxes.filter(b => b.type === type);
-    const mesh = new THREE.InstancedMesh(type === 'column' ? cyl : geo, weather(new THREE.MeshLambertMaterial({ color: '#ffffff' }), type === 'glass' ? 0.4 : 1), list.length);
+    const mesh = new THREE.InstancedMesh(type === 'column' ? cyl : geo, weather(new THREE.MeshLambertMaterial({ color: '#ffffff' }), type === 'glass' ? 0.4 : 1, SURF[TYPE_SURF[type]]), list.length);
     list.forEach((b, i) => {
       mesh.setMatrixAt(i, m.compose(new V3(...b.c), q, type === 'column' ? new V3(1, b.s[1], 1) : new V3(...b.s)));
       col.set(TYPE_COL[type]).offsetHSL((R()-0.5)*0.02, 0, (R()-0.5)*0.05);
@@ -357,7 +390,7 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
   });
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(MX, MZ); tiles.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // polished tiles that still catch the light, under a layer of grime
-  flat(2*MX, 2*MZ, weather(new THREE.MeshPhongMaterial({ map: tiles, shininess: 70, specular: '#4a443c' }), 0.85), 0, 0.002, 0);
+  flat(2*MX, 2*MZ, weather(new THREE.MeshPhongMaterial({ color: '#d6cbb8', shininess: 70, specular: '#4a443c' }), 0.45, SURF.tiles), 0, 0.002, 0);
   flat(10, 7.5, weather(new THREE.MeshLambertMaterial({ color: '#3a3330' })), 0, 0.002, -26.25);   // store carpet
   // dark red rings set into the floor, like the old mall's marble inlays
   const ringMat = new THREE.MeshLambertMaterial({ color: '#5c211d', polygonOffset: true, polygonOffsetFactor: -2 });
@@ -434,11 +467,11 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
 // the store's rolling gate and the buttons beside it (one inside, one outside)
 let gateOpen = false, gateTime = 0, gateT = 0, sendGate = null, gateCool = 0;
 const gateMesh = (() => {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
-  const x = c.getContext('2d'); x.fillStyle = '#8b9096'; for (let i = 0; i < 128; i += 16) x.fillRect(0, i, 128, 6); for (let i = 0; i < 128; i += 32) x.fillRect(i, 0, 5, 128);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 3.5);
-  // a thick steel roller shutter: solid slats, 20 cm deep
-  const m = new THREE.Mesh(new THREE.BoxGeometry(4, 3.5, 0.2), new THREE.MeshLambertMaterial({ map: t, color: '#c8ccd2' }));
+  // a thick steel roller shutter, 20 cm deep: the worn painted-metal-shutter texture, two metres to a tile
+  const t = TEXL.load('tex/painted_metal_shutter_d.jpg'), tn = TEXL.load('tex/painted_metal_shutter_n.jpg');
+  for (const k of [t, tn]) { k.wrapS = k.wrapT = THREE.RepeatWrapping; k.repeat.set(2, 1.75); k.anisotropy = 8; }
+  t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(4, 3.5, 0.2), new THREE.MeshLambertMaterial({ map: t, normalMap: tn, color: '#e4e6ea' }));
   m.position.set(0, 1.75, -MZ - 0.25); scene.add(m); return m;
 })();
 const gateBar = (() => {   // the heavy bottom bar, striped like a warning
