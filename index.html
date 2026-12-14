@@ -72,6 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+const BUILD = 'b45';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 {
@@ -312,12 +313,34 @@ const PED = { x: -2.6, z: -26.2, top: 1.14 };
 addBox(PED.x, PED.top/2, PED.z, 1.3, PED.top, 1.3, 'pedestal');
 
 const eyeSpots = [];   // dark shop windows where eyes can watch you
+// Weathering, worked out per pixel from where it is in the world (so it never stretches on big walls): blotchy grime,
+// water stains running down, and the dark corners where walls meet floors and ceilings. Cheap enough for a headset.
+function weather(mat, amount = 1) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpW = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwpW = instanceMatrix*wpW;\n#endif\nvWP = (modelMatrix*wpW).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWP;
+float wh(vec3 p) { p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x + p.y + p.z)); }
+float wn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(mix(wh(i), wh(i + vec3(1,0,0)), f.x), mix(wh(i + vec3(0,1,0)), wh(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(wh(i + vec3(0,0,1)), wh(i + vec3(1,0,1)), f.x), mix(wh(i + vec3(0,1,1)), wh(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ float g = wn(vWP*1.1)*0.62 + wn(vWP*5.3)*0.38;
+  float streak = smoothstep(0.55, 0.9, wn(vWP*vec3(7.0, 0.35, 7.0)));
+  float ao = min(smoothstep(0.0, 0.75, abs(vWP.y)), smoothstep(0.0, 0.75, abs(vWP.y - ${UP.toFixed(2)})));
+  vec3 c = diffuseColor.rgb*(0.78 + 0.36*g);
+  c = mix(c, c*vec3(0.62, 0.55, 0.45), streak*0.55);
+  diffuseColor.rgb = mix(diffuseColor.rgb, c*mix(0.55, 1.0, ao), ${amount.toFixed(2)}); }`);
+  };
+  return mat;
+}
 const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#d9d2c4', step: '#2a2b2f', kiosk: '#4a3426', glass: '#3c4a55', planter: '#5a4a3a', shelf: '#3e3229', wood: '#5a4030', dark: '#18181b' };
 {
   const geo = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(0.55, 0.55, 1, 18), m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
   for (const type in TYPE_COL) {
     const list = boxes.filter(b => b.type === type);
-    const mesh = new THREE.InstancedMesh(type === 'column' ? cyl : geo, new THREE.MeshLambertMaterial({ color: '#ffffff' }), list.length);
+    const mesh = new THREE.InstancedMesh(type === 'column' ? cyl : geo, weather(new THREE.MeshLambertMaterial({ color: '#ffffff' }), type === 'glass' ? 0.4 : 1), list.length);
     list.forEach((b, i) => {
       mesh.setMatrixAt(i, m.compose(new V3(...b.c), q, type === 'column' ? new V3(1, b.s[1], 1) : new V3(...b.s)));
       col.set(TYPE_COL[type]).offsetHSL((R()-0.5)*0.02, 0, (R()-0.5)*0.05);
@@ -332,9 +355,10 @@ const TYPE_COL = { wall: '#6b5a48', slab: '#cfc6b8', rail: '#2f353b', column: '#
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = 185 + Math.floor(R()*14); x.fillStyle = `rgb(${v},${v - 14},${v - 36})`; x.fillRect(i*64, j*64, 64, 64); }
     x.strokeStyle = '#8a7a64'; x.lineWidth = 3; for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i*64, 0); x.lineTo(i*64, 256); x.moveTo(0, i*64); x.lineTo(256, i*64); x.stroke(); }
   });
-  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(MX, MZ); tiles.anisotropy = 4;
-  flat(2*MX, 2*MZ, new THREE.MeshLambertMaterial({ map: tiles }), 0, 0.002, 0);
-  flat(10, 7.5, new THREE.MeshLambertMaterial({ color: '#3a3330' }), 0, 0.002, -26.25);   // store carpet
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(MX, MZ); tiles.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  // polished tiles that still catch the light, under a layer of grime
+  flat(2*MX, 2*MZ, weather(new THREE.MeshPhongMaterial({ map: tiles, shininess: 70, specular: '#4a443c' }), 0.85), 0, 0.002, 0);
+  flat(10, 7.5, weather(new THREE.MeshLambertMaterial({ color: '#3a3330' })), 0, 0.002, -26.25);   // store carpet
   // dark red rings set into the floor, like the old mall's marble inlays
   const ringMat = new THREE.MeshLambertMaterial({ color: '#5c211d', polygonOffset: true, polygonOffsetFactor: -2 });
   const innerMat = new THREE.MeshLambertMaterial({ color: '#c9b79c', polygonOffset: true, polygonOffsetFactor: -1 });
@@ -739,9 +763,6 @@ function setHandCurl(m, g, t) {
 function wristOf(m, out) { m.updateMatrixWorld(); return m.localToWorld(out.copy(WRIST_AT)); }
 // with no controller (desktop, or a player whose wrists we haven't heard about): fingers forward, thumb up
 const HAND_FWD = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI/2);
-// the controllers' grip angles each hand inward a little; turn them back so a straight arm shows a straight hand
-const HAND_YAW = 10*Math.PI/180;
-const HAND_STRAIGHT_L = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), HAND_YAW), HAND_STRAIGHT_R = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), -HAND_YAW);
 // Two-segment gorilla arm from shoulder to fist, bent at the elbow
 const SEG_GEO = new THREE.CylinderGeometry(0.045, 0.055, 1, 6).translate(0, 0.5, 0);
 const UPPER = 0.36, FORE = 0.36;
@@ -920,7 +941,8 @@ function makeAvatar(color, name) {
   const cheeks = [-1, 1].map(s => {
     const m = new THREE.Mesh(CHEEK_GEO, cheekMat); m.position.set(s*CHEEK_X, CHEEK_Y, CHEEK_Z); g.add(m); return m;
   });
-  g.userData = { ring, label, cheeks, cheekGone: [0, 0], cheekMat };
+  const pack = makeBackpack(); pack.position.set(0, -0.33, 0.17); g.add(pack);   // everyone wears a backpack
+  g.userData = { ring, label, cheeks, cheekGone: [0, 0], cheekMat, pack };
   buildBody(g, color);
   return g;
 }
@@ -1497,7 +1519,7 @@ const owned = new Set((stored('cc_owned') || '').split(',').map(Number).filter(n
 let myHat = +stored('cc_hat') || 0; if (!owned.has(myHat)) myHat = 0;
 // p: how many players I can see (me included), j: when I joined this room. Newcomers use these to tell if a lobby is full.
 let joinedAt = 0;
-const myProf = () => ({ n: myName, c: myColor, k: myHat, p: peers.size + 1, j: joinedAt, l: myLevel });
+const myProf = () => ({ n: myName, c: myColor, k: myHat, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD });
 function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); }
 const COIN_GEO = new THREE.CylinderGeometry(0.055, 0.055, 0.012, 22).rotateX(Math.PI/2);
 const COIN_MAT = new THREE.MeshLambertMaterial({ color: '#ffd24a', emissive: '#a07010', emissiveIntensity: 0.9 });
@@ -1845,6 +1867,28 @@ function accTick(dt) {
     if (want !== it.want) { it.want = want; drawAccItem(it); }
   }
   mutBoardTick(now);
+  moteTick(now);
+}
+// dust hanging in the stale air, catching the light: a cloud of motes that always surrounds you, drifting slowly
+const MOTE_N = 450, MOTE_R = 9;
+const motePos = new Float32Array(MOTE_N*3), moteSeed = new Float32Array(MOTE_N*3);
+for (let i = 0; i < MOTE_N*3; i++) moteSeed[i] = Math.random();
+const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+const moteTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'); const g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,240,215,1)'); g.addColorStop(1, 'rgba(255,240,215,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ size: 0.025, map: moteTex, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+motes.frustumCulled = false; scene.add(motes);
+const moteEye = new V3();
+function moteTick(now) {
+  camera.getWorldPosition(moteEye); const t = now/1000, D = MOTE_R*2;
+  for (let i = 0; i < MOTE_N; i++) {
+    const a = moteSeed[i*3], b = moteSeed[i*3 + 1], c = moteSeed[i*3 + 2];
+    // each mote drifts on its own slow path; positions wrap in a box around you, so the cloud never runs out
+    const x = a*D + Math.sin(t*0.13 + c*40)*0.6 + t*0.05, y = b*4.5 + Math.sin(t*0.1 + a*30)*0.4 - t*0.02, z = c*D + Math.cos(t*0.11 + b*50)*0.6;
+    motePos[i*3] = moteEye.x - MOTE_R + (((x - moteEye.x) % D) + D) % D;
+    motePos[i*3 + 1] = Math.max(0.05, moteEye.y - 2 + ((y % 4.5) + 4.5) % 4.5);
+    motePos[i*3 + 2] = moteEye.z - MOTE_R + (((z - moteEye.z) % D) + D) % D;
+  }
+  moteGeo.attributes.position.needsUpdate = true;
 }
 
 // ---------- the MUTATIONS board, on the safe store's back wall left of the computer: your level, the stages, and a big
@@ -1918,13 +1962,14 @@ function mutBoardTick(now) {
 // One player (the first id alphabetically) runs its brain and sends where it is; everyone animates it.
 const LURK_SIGHT = 15, LURK_FOV = Math.cos(65*Math.PI/180), LURK_HEAR = 4, WALK = 1.3, RUN = 4.4, LURK_R = 0.45, LS = 2.1;
 const LK = { pos: new V3(0, 0, 14), yaw: Math.PI, st: 'wander', tgt: null, last: new V3(), lostT: 0, lookT: 0, path: [], pathT: 0,
-  goal: null, idleT: 0, kill: null, walk: 0, speed: 0, net: new V3(0, 0, 14), netYaw: Math.PI, stuckT: 0, sendT: 0 };
+  goal: null, idleT: 0, kill: null, walk: 0, speed: 0, net: new V3(0, 0, 14), netYaw: Math.PI, stuckT: 0, sendT: 0,
+  vel: new V3(), track: new Map(), lastV: new V3(), hunger: 0.3, lunge: 0, lungeCool: 0, stumble: 0, searchLeft: 0, searchAt: null };
 const deadUntil = new Map();
 let dead = null;   // set while you're being eaten
 // what it looks like: the gorilla body, scorched and spiked, twice as big, knuckle-walking on long clawed arms
 const lkAv = makeAvatar('#3a0000', '');
 lkAv.userData.isMon = true; lkAv.userData.tint('#3a0000');
-lkAv.userData.label.visible = false; lkAv.userData.cheeks.forEach(c => c.visible = false);
+lkAv.userData.label.visible = false; lkAv.userData.cheeks.forEach(c => c.visible = false); lkAv.userData.pack.visible = false;
 const lkParts = makeMonsterParts(); lkParts.visible = true; lkAv.add(lkParts);
 lkAv.scale.setScalar(LS); lkAv.rotation.order = 'YXZ'; scene.add(lkAv);
 extraBodies.push({ g: lkAv, color: () => '#3a0000' });
@@ -2054,6 +2099,9 @@ function nearestNode(p) {
 }
 // somewhere new to roam to: a waypoint well away from where it is, that it can actually get to
 function roamGoal() {
+  // now and then (more often when it's hungry) it drifts toward where someone is, as if it can smell them
+  const list = prey().filter(pl => !isSafe(pl.head));
+  if (list.length && Math.random() < 0.25 + 0.35*LK.hunger) { const n = nearSpot(list[Math.floor(Math.random()*list.length)].head, 14); if (n) return n; }
   for (let k = 0; k < 14; k++) {
     const n = NODES[Math.floor(Math.random()*NODES.length)].p;
     if (Math.hypot(n.x - LK.pos.x, n.z - LK.pos.z) < 9 && k < 10) continue;
@@ -2114,17 +2162,23 @@ function lurkBrain(dt) {
     return;
   }
   const list = prey();
+  trackPrey(list, dt);
+  LK.hunger = Math.min(1, LK.hunger + dt/180);   // it gets hungrier (sharper eyes, restless) the longer since it last ate
   // looking for someone, four times a second
   LK.lookT -= dt;
   if (LK.lookT <= 0) {
     LK.lookT = 0.25;
     lkEye.copy(LK.pos); lkEye.y += 2.2;
     lkFwd.set(-Math.sin(LK.yaw), 0, -Math.cos(LK.yaw));
-    let best = null, bd = Infinity;
+    let best = null, bd = Infinity, heard = null, hd = Infinity;
+    const sight = LURK_SIGHT*(0.85 + 0.45*LK.hunger);
     for (const pl of list) {
       if (isSafe(pl.head)) continue;
       const d = pl.head.distanceTo(lkEye);
-      if (d > LURK_SIGHT) continue;
+      // it hears running: the faster you move, the further away it hears you, even behind walls
+      const sp = LK.track.get(pl.id)?.v.length() || 0;
+      if (sp > 2.2 && d < 4 + sp*2.2 && d < hd) { hd = d; heard = pl; }
+      if (d > sight) continue;
       tB.copy(pl.head).sub(lkEye); const flat = Math.hypot(tB.x, tB.z) || 1e-3;
       const facing = (tB.x*lkFwd.x + tB.z*lkFwd.z)/flat;
       const already = LK.st === 'chase' && LK.tgt === pl.id;
@@ -2135,24 +2189,53 @@ function lurkBrain(dt) {
     if (best) {
       if (LK.st !== 'chase' || LK.tgt !== best.id) { LK.st = 'chase'; LK.tgt = best.id; LK.pathT = 0; }
       LK.last.copy(best.head); LK.lostT = 0;
+      const r = LK.track.get(best.id); LK.lastV.copy(r ? r.v : tB.set(0, 0, 0));
     } else if (LK.st === 'chase') {
       LK.lostT += 0.25;
-      if (LK.lostT > 4) { LK.st = 'search'; LK.goal = new V3(LK.last.x, groundAt(LK.last.x, LK.last.z, LK.last.y - 0.5), LK.last.z); LK.pathT = 0; LK.tgt = null; }
+      // lost sight of you: it doesn't go to where you WERE, it guesses where you were heading, then pokes around there
+      if (LK.lostT > 2.5) {
+        tB.copy(LK.last).addScaledVector(LK.lastV, 1.6);
+        LK.st = 'search'; LK.goal = new V3(tB.x, groundAt(tB.x, tB.z, LK.last.y - 0.5), tB.z); LK.pathT = 0; LK.tgt = null;
+        LK.searchLeft = 2 + Math.floor(LK.hunger*2); LK.searchAt = LK.goal.clone();
+      }
+    } else if (heard && LK.st !== 'kill' && LK.st !== 'search') {
+      // heard someone: its head snaps round and it stalks over to look
+      LK.st = 'search'; LK.goal = new V3(heard.head.x, groundAt(heard.head.x, heard.head.z, heard.head.y - 0.5), heard.head.z);
+      LK.pathT = 0; LK.searchLeft = 1; LK.searchAt = LK.goal.clone();
+      LK.yaw += clamp(Math.atan2(Math.sin(Math.atan2(-(heard.head.x - LK.pos.x), -(heard.head.z - LK.pos.z)) - LK.yaw), Math.cos(Math.atan2(-(heard.head.x - LK.pos.x), -(heard.head.z - LK.pos.z)) - LK.yaw)), -0.6, 0.6);
     }
   }
   let goal = null, speed = 0;
   if (LK.st === 'chase') {
     const pl = list.find(q => q.id === LK.tgt);
-    if (!pl || isSafe(pl.head)) { LK.st = 'idle'; LK.idleT = 3; LK.tgt = null; }
-    else {
-      goal = new V3(pl.head.x, groundAt(pl.head.x, pl.head.z, pl.head.y - 0.5), pl.head.z); speed = RUN;
+    if (!pl || isSafe(pl.head)) {
+      // you made it to safety: it doesn't just forget you. It waits right outside, watching the door, for a while
+      LK.st = 'wait'; LK.tgt = null; LK.idleT = 7 + Math.random()*6;
+      const n = nearestNode(LK.last); LK.goal = n >= 0 ? NODES[n].p.clone() : null; LK.lookAt = undefined; LK.pathT = 0;
+    } else {
+      // it runs at where you're GOING, not where you are: cut back the other way and it overshoots
+      const d = Math.hypot(pl.head.x - LK.pos.x, pl.head.z - LK.pos.z), aim = leadOf(pl, clamp(d/RUN, 0.15, 0.9));
+      goal = new V3(aim.x, groundAt(aim.x, aim.z, pl.head.y - 0.5), aim.z); speed = RUN*(1 + 0.12*LK.hunger);
       if (LK.stuckT > 5) { LK.st = 'idle'; LK.idleT = 2; LK.tgt = null; LK.stuckT = 0; }   // can't reach them: lose interest for a moment
-      tC.copy(LK.pos); tC.y += 2.0;
-      if (tC.distanceTo(pl.head) < 1.7) { startKill(pl.id, pl.head); return; }
+      if (d < 1.3 && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.4) { LK.vel.set(0, 0, 0); LK.lunge = 0; startKill(pl.id, pl.head); return; }
     }
+  } else if (LK.st === 'wait') {
+    goal = LK.goal; speed = WALK*1.5;
+    if (goal && Math.hypot(goal.x - LK.pos.x, goal.z - LK.pos.z) < 1.2) {
+      goal = null;
+      const want = Math.atan2(-(LK.last.x - LK.pos.x), -(LK.last.z - LK.pos.z));   // staring at the door you went through
+      LK.yaw += clamp(Math.atan2(Math.sin(want - LK.yaw), Math.cos(want - LK.yaw)), -dt*1.5, dt*1.5);
+      LK.idleT -= dt;
+    } else if (LK.stuckT > 2) { LK.goal = null; LK.idleT -= dt; }
+    if (LK.idleT <= 0) { LK.st = 'wander'; LK.goal = null; }
   } else if (LK.st === 'search') {
-    goal = LK.goal; speed = WALK*1.7;
-    if (!goal || Math.hypot(goal.x - LK.pos.x, goal.z - LK.pos.z) < 1 || LK.stuckT > 2) { LK.st = 'idle'; LK.idleT = 2 + Math.random()*3; LK.stuckT = 0; }
+    goal = LK.goal; speed = WALK*(1.8 + 0.6*LK.hunger);
+    if (!goal || Math.hypot(goal.x - LK.pos.x, goal.z - LK.pos.z) < 1 || LK.stuckT > 2) {
+      LK.stuckT = 0;
+      const more = LK.searchLeft-- > 0 && LK.searchAt ? nearSpot(LK.searchAt, 9) : null;
+      if (more) { LK.goal = more; LK.pathT = 0; }    // nothing here: it checks somewhere else nearby
+      else { LK.st = 'idle'; LK.idleT = 1.5 + Math.random()*2.5; LK.lookAt = LK.yaw + (Math.random() - 0.5)*3; }
+    }
   } else if (LK.st === 'idle') {
     LK.idleT -= dt;
     if (LK.lookAt !== undefined) LK.yaw += clamp(Math.atan2(Math.sin(LK.lookAt - LK.yaw), Math.cos(LK.lookAt - LK.yaw)), -dt*1.5, dt*1.5);   // stops and looks around
@@ -2163,30 +2246,85 @@ function lurkBrain(dt) {
       else { LK.goal = roamGoal(); LK.pathT = 0; }
       LK.stuckT = 0;
     }
-    goal = LK.goal; speed = WALK;
+    goal = LK.goal; speed = WALK*(1 + 0.45*LK.hunger);
   }
-  LK.speed = 0;
-  if (!goal) return;
+  // the pounce: up close it commits to a leap at where it thinks you'll be. Sidestep at the last moment and it sails past,
+  // stumbles, and has to turn round
+  if (LK.st === 'chase' && !LK.lunge && now > LK.lungeCool && goal) {
+    const pl = list.find(q => q.id === LK.tgt);
+    if (pl) {
+      const fd = Math.hypot(pl.head.x - LK.pos.x, pl.head.z - LK.pos.z);
+      if (fd < 3.4 && fd > 1.2 && Math.abs(pl.head.y - LK.pos.y - 1.5) < 1.5) {
+        const aim = leadOf(pl, 0.35);
+        tA.set(aim.x - LK.pos.x, 0, aim.z - LK.pos.z).normalize();
+        LK.yaw = Math.atan2(-tA.x, -tA.z); LK.vel.set(tA.x*LUNGE_V, 0, tA.z*LUNGE_V);
+        LK.lunge = now + 520; LK.lungeCool = now + 2400;
+      }
+    }
+  }
+  if (LK.lunge && now > LK.lunge) { LK.lunge = 0; LK.stumble = now + 750; LK.vel.multiplyScalar(0.35); }
+  if (!goal && !LK.lunge) { LK.vel.multiplyScalar(Math.exp(-6*dt)); goal = null; }
   // Chasing, it re-plans often (its target moves). Otherwise it plans once and follows that, instead of re-planning from
   // the nearest waypoint every half second, which kept turning it back to a waypoint it had just walked past.
-  if (now > LK.pathT) {
-    LK.pathT = now + (LK.st === 'chase' ? 600 : 5000); LK.path = planPath(LK.pos, goal);
-    while (LK.path.length > 1 && walkClear(LK.pos, LK.path[1])) LK.path.shift();   // skip waypoints it can already cut past
+  let dy = 0, target = 0;
+  if (goal && !LK.lunge) {
+    if (now > LK.pathT) {
+      LK.pathT = now + (LK.st === 'chase' ? 600 : 5000); LK.path = planPath(LK.pos, goal);
+      while (LK.path.length > 1 && walkClear(LK.pos, LK.path[1])) LK.path.shift();   // skip waypoints it can already cut past
+    }
+    const reach = LK.st === 'chase' ? 1.2 : 0.8;
+    while (LK.path.length && Math.hypot(LK.path[0].x - LK.pos.x, LK.path[0].z - LK.pos.z) < reach) LK.path.shift();
+    const next = LK.path.length ? LK.path[0] : goal;
+    tA.set(next.x - LK.pos.x, 0, next.z - LK.pos.z);
+    const d = tA.length();
+    if (d > 0.05) {
+      // It turns like something heavy: the faster it's going, the wider it has to swing. It runs the way it FACES,
+      // and builds speed up and bleeds it off over a moment, so a sharp cut to the side makes it overshoot.
+      const want = Math.atan2(-tA.x, -tA.z);
+      dy = Math.atan2(Math.sin(want - LK.yaw), Math.cos(want - LK.yaw));
+      const spd = Math.hypot(LK.vel.x, LK.vel.z), rate = (LK.st === 'chase' ? 3.2 : 2.4)*(1.25 - 0.55*clamp(spd/RUN, 0, 1));
+      LK.yaw += clamp(dy, -dt*rate, dt*rate);
+      const align = Math.max(0, Math.cos(dy));
+      target = speed*(0.2 + 0.8*align*align)*(now < LK.stumble ? 0.25 : 1);
+      if (LK.st !== 'chase' && d < 0.5) target = 0;
+    }
   }
-  while (LK.path.length && Math.hypot(LK.path[0].x - LK.pos.x, LK.path[0].z - LK.pos.z) < 0.7) LK.path.shift();
-  const next = LK.path.length ? LK.path[0] : goal;
-  tA.set(next.x - LK.pos.x, 0, next.z - LK.pos.z);
-  const d = tA.length();
-  if (d < 0.05) return;
-  const want = Math.atan2(-tA.x, -tA.z);
-  let dy = Math.atan2(Math.sin(want - LK.yaw), Math.cos(want - LK.yaw));
-  LK.yaw += clamp(dy, -dt*(speed > 2 ? 7 : 3), dt*(speed > 2 ? 7 : 3));
-  const step = Math.min(d, speed*dt*(Math.abs(dy) > 1.2 ? 0.3 : 1));
-  const bx = LK.pos.x, bz = LK.pos.z;
-  lurkMove(tA.x/d*step, tA.z/d*step, dt);
+  if (!LK.lunge) {
+    const fx = -Math.sin(LK.yaw), fz = -Math.cos(LK.yaw), acc = (LK.st === 'chase' ? 6.5 : 3)*dt;
+    const ax = fx*target - LK.vel.x, az = fz*target - LK.vel.z, al = Math.hypot(ax, az);
+    if (al > acc) { LK.vel.x += ax/al*acc; LK.vel.z += az/al*acc; } else LK.vel.set(fx*target, 0, fz*target);
+  }
+  const bx = LK.pos.x, bz = LK.pos.z, want = Math.hypot(LK.vel.x, LK.vel.z)*dt;
+  lurkMove(LK.vel.x*dt, LK.vel.z*dt, dt);
   const moved = Math.hypot(LK.pos.x - bx, LK.pos.z - bz);
+  if (want > 1e-4 && moved < want*0.5) { LK.vel.multiplyScalar(0.5); if (LK.lunge) { LK.lunge = 0; LK.stumble = now + 900; } }   // slammed into something
   LK.speed = dt > 1e-4 ? moved/dt : 0;
-  LK.stuckT = moved < step*0.3 ? LK.stuckT + dt : 0;
+  LK.stuckT = goal && target > 0.3 && moved < target*dt*0.3 ? LK.stuckT + dt : (goal ? 0 : LK.stuckT);
+}
+// where a player will be in a moment, judging by how they're moving: it aims there, so changing direction throws it off
+const LUNGE_V = 8.5;
+function leadOf(pl, secs) {
+  const r = LK.track.get(pl.id);
+  const out = new V3().copy(pl.head);
+  if (r) out.addScaledVector(r.v, secs).setY(pl.head.y);
+  return out;
+}
+// (measured over a fifth of a second at a time: other players' positions arrive in steps, not smoothly every frame)
+function trackPrey(list, dt) {
+  for (const pl of list) {
+    let r = LK.track.get(pl.id);
+    if (!r) { r = { p: pl.head.clone(), v: new V3(), t: 0 }; LK.track.set(pl.id, r); continue; }
+    r.t += dt;
+    if (r.t < 0.2) continue;
+    tB.copy(pl.head).sub(r.p).divideScalar(r.t).setY(0);
+    if (tB.length() < 14) r.v.lerp(tB, 0.6);   // (faster than that is a respawn or a teleport, not running)
+    r.p.copy(pl.head); r.t = 0;
+  }
+}
+// somewhere near a spot, to poke around in while it searches
+function nearSpot(c, range) {
+  const opts = NODES.filter(n => Math.abs(n.p.y - c.y) < 1.2 && n.p.distanceTo(c) < range && n.p.distanceTo(c) > 2);
+  return opts.length ? opts[Math.floor(Math.random()*opts.length)].p.clone() : null;
 }
 const tA2 = new V3(), tA3 = new V3(), tA4 = new V3(), tA5 = new V3();
 const kS1 = new V3(), kS2 = new V3(), kS3 = new V3(), kS4 = new V3(), kS5 = new V3();   // the spider's kill
@@ -2232,7 +2370,7 @@ function startKill(id, head) {
 }
 function beginKill(id, head) {
   LK.kill = { v: id, t0: performance.now(), vpos: new V3(head.x, head.y, head.z), bit: 0, chew: 0 };
-  LK.st = 'kill'; LK.tgt = null; LK.speed = 0;
+  LK.st = 'kill'; LK.tgt = null; LK.speed = 0; LK.vel.set(0, 0, 0); LK.lunge = 0; LK.hunger = 0;
   deadUntil.set(id, performance.now() + 11000);
   tA.copy(LK.pos); headWorld(tB);
   const d = tA.distanceTo(tB);
@@ -2415,6 +2553,7 @@ function deathFade(dt) {
 }
 function resetLurker() {
   LK.pos.set(0, 0, 14); LK.net.copy(LK.pos); LK.yaw = LK.netYaw = Math.PI; LK.st = 'wander'; LK.tgt = null; LK.goal = null; LK.kill = null; LK.path = [];
+  LK.vel.set(0, 0, 0); LK.lunge = 0; LK.stumble = 0; LK.track.clear(); LK.hunger = 0.3;
   deadUntil.clear();
 }
 
@@ -2434,10 +2573,24 @@ function playMonster(type = 'lurk') {
   sendBem?.(bemMsg());
   setMeMonster(true);
 }
-function endMonster() {
+// the round ends the moment the monster has killed every player still in the room
+const monKills = new Set();
+let wipeT = 0;
+function checkWipe() {
+  const live = [...peers.values()].filter(p => p.has);
+  if (!meMonster || !live.length || live.some(p => !monKills.has(p.id)) || wipeT) return;
+  wipeT = setTimeout(() => {                     // a moment for the last kill to land first
+    if (!meMonster) { wipeT = 0; return; }
+    if (holdV) dropVictim(false);
+    endMonster(true); wipeT = 0;
+    gainXP(80, 'YOU KILLED EVERYONE!');
+    flash('YOU KILLED EVERYONE. ROUND OVER!', 'rgba(110,0,0,.94)');
+  }, 2500);
+}
+function endMonster(wiped = false) {
   if (!meMonster) return;
   monsterId = null;
-  sendBem?.({ id: selfId, on: 0, t: Date.now() });
+  sendBem?.({ id: selfId, on: 0, t: Date.now(), all: wiped ? 1 : 0 });
   setMeMonster(false);
   lurkerReturns();
 }
@@ -2450,7 +2603,7 @@ function setMeMonster(on) {
   if (!on) { sawPull = null; myBlades.forEach(b => b.visible = false); sawRig.g.visible = sawRig.handle.visible = sawRig.cord.visible = false; }
   wrist.visible = true;
   if (on) {
-    monEnd = performance.now() + MON_TIME*1000;
+    monEnd = performance.now() + MON_TIME*1000; monKills.clear();
     // a random spot out in the mall, away from the safe store, as far from other players as we can manage
     const spots = NODES.filter(n => n.p.y === 0 && n.p.z > -14 && Math.abs(n.p.z) < MZ);
     let best = spots[0], bd = -1;
@@ -2469,7 +2622,7 @@ function setMeMonster(on) {
     if (monType !== 'saw') flash('YOU ARE THE MONSTER. Grip to grab a player, grip their head or body with your other hand and pull. Hold A + X to stop.', 'rgba(110,0,0,.92)');
   } else {
     respawn();
-    flash('Your turn as the monster is over.', 'rgba(60,20,20,.9)');
+    if (!wipeT) flash('Your turn as the monster is over.', 'rgba(60,20,20,.9)');
   }
   drawWrist(); refreshBoard(); drawPedestal();
 }
@@ -2490,6 +2643,7 @@ function onBem(d, from) {
     monPulls = +d.pl || 0;
   } else if (monsterId === d.id) {
     monsterId = null; lurkerReturns(); roundOver();
+    if (d.all) flash('THE MONSTER KILLED EVERYONE. ROUND OVER!', 'rgba(110,0,0,.94)');
   }
   refreshBoard(); drawPedestal();
 }
@@ -2515,6 +2669,7 @@ function setMonsterLook(p, look) {
   u.tint(p.color);
   p.avatar.scale.setScalar(s);
   u.label.visible = !big;
+  if (u.pack) u.pack.visible = !big;
   if (u.cos) u.cos.visible = !big;
   for (const m of p.hands) { m.userData.claws.visible = look === 'lurk'; m.scale.setScalar(look === 'lurk' ? 1.8 : look === 'saw' ? 0.5 : 1); }
   for (const a of p.arms) { a.thick = big ? 2.2 : 1; a.len = big ? 1.5 : 1; a.mat.color.set(look === 'lurk' ? '#120808' : look === 'saw' ? '#2a2522' : '#1c1b1d'); a.mat.emissive.set(look === 'lurk' ? '#3a0000' : look === 'saw' ? '#3a1800' : p.color); }
@@ -2610,6 +2765,7 @@ function ripVictim(kind, i) {
     const d = { id: p.id, kind, x: r3(p.avatar.position.x), y: r3(p.avatar.position.y), z: r3(p.avatar.position.z), yaw: 0, by: selfId, h: [hold, i] };
     sendSplit?.(d); goreEffect(d, selfId);
     holdV.heartless = true; holdV.release = performance.now() + 4800; ripCool.set(p.id, performance.now() + 7000);
+    monKills.add(p.id); checkWipe();
     for (const h of hands) h.mon = null; pulse(hands[i], 1, 350); growl(1);
     flash('Pull the TRIGGER to crush it!', 'rgba(110,0,0,.92)');
     return;
@@ -2617,6 +2773,7 @@ function ripVictim(kind, i) {
   const d = { id: p.id, kind, x: r3(p.avatar.position.x), y: r3(p.avatar.position.y), z: r3(p.avatar.position.z), yaw: r3(p.avatar.rotation.y), c: p.color, k: p.hat, by: selfId, h: [hold, i] };
   sendSplit?.(d);
   ripCool.set(p.id, performance.now() + 6000);
+  monKills.add(p.id); checkWipe();
   holdV = null; for (const h of hands) { h.mon = null; pulse(h, 1, 350); }
   goreEffect(d, selfId);
   growl(1);
@@ -3735,7 +3892,7 @@ async function connect(roomName) {
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
-    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l); p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; });
+    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l); p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
     getPose((d, id) => {
       if (!Array.isArray(d) || d.length < 10) return;
       const p = addPeer(id);
@@ -4129,6 +4286,7 @@ function pcDraw() {
     line('ROB STORES WITH A RED LAMP: GRIP THE LOOT,', G, 30);
     line('BRING IT HERE TO SELL. SPEND IN ACCESSORIES.', G, 30);
     line('PRESS PLAY ON THE RED STAND TO BE IT.', '#ff6a5a', 30);
+    line('LET GO OF LOOT BY YOUR BACKPACK TO STASH IT.', G, 30);
     line('GRIP A BUTT CHEEK AND YANK TO RIP IT.', G, 30);
     line('LET GO OF GRIP TO THROW IT.', G, 30);
     line('LEVELS: THE MUTATIONS BOARD ON THE WALL.', '#c878ff', 30);
@@ -4175,7 +4333,7 @@ const pcClick = () => { if (ac) tone('square', 1400, 900, ac.currentTime, 0.04, 
 var colSel = 0, buyArmed = 0;
 function colRGB() { return [0, 1, 2].map(i => Math.round(parseInt(String(myColor).slice(1 + i*2, 3 + i*2), 16)/255*9) || 0); }
 // buying a mutation level outright: the rest of the current level. Each level needs more mutagen AND each mutagen costs more
-function buyCost() { const lv = levelOf(totalXP); return Math.ceil((lv.need - lv.into)*(0.3 + 0.025*lv.L)); }   // the coins per mutagen climbs every level too
+function buyCost() { const lv = levelOf(totalXP); return Math.ceil((lv.need - lv.into)*(0.27 + 0.0225*lv.L)); }   // (10% cheaper than it was)   // the coins per mutagen climbs every level too
 function setMyColor(c) {
   myColor = c; store('cc_color', c);
   myArms.forEach(a => a.mat.emissive.set(c));
@@ -4739,11 +4897,16 @@ function lootTick(dt) {
         if (ac) tone('triangle', 300, 420, ac.currentTime, 0.08, 0.06);
       }
     }
-    if (!grip && handLoot[i]) { const L = handLoot[i]; handLoot[i] = null; L.hand = -1; L.vy = 0; L.back = now + 90000; }   // dropped
+    if (!grip && handLoot[i]) {
+      const L = handLoot[i]; handLoot[i] = null; L.hand = -1; L.vy = 0; L.back = now + 90000;   // dropped...
+      if (can && L.g.position.distanceTo(BAG.g.position) < BAG_REACH) bagLoot(L);                // ...into the backpack
+    }
     lootGripWas[i] = grip;
   }
+  bagTick(can, now);
   for (const L of loot) {
     if (!L.on) { if (now > L.next) placeLoot(L); continue; }
+    if (L.inBag) continue;
     L.tag.position.y = 0.42 + Math.sin(t*2 + L.spot.x)*0.02;
     L.tag.visible = L.hand < 0;
     if (L.hand >= 0) {
@@ -4761,6 +4924,76 @@ function lootTick(dt) {
   }
 }
 
+// ---------- the backpack: you always wear one. Reach behind your back and hold GRIP to take it off (let go and it goes
+// back on). Let go of stolen loot next to it and it goes inside. Walk into a safe zone and everything in it sells. ----------
+const BAG_MAX = 5, BAG_REACH = 0.32;
+function makeBackpack() {
+  const g = new THREE.Group();
+  const cloth = new THREE.MeshLambertMaterial({ color: '#3d4a2a', emissive: '#1a2010', emissiveIntensity: 0.5 });
+  const dark = new THREE.MeshLambertMaterial({ color: '#23291a', emissive: '#0c1008', emissiveIntensity: 0.5 });
+  const metal = new THREE.MeshLambertMaterial({ color: '#c9a64a', emissive: '#4a3a10', emissiveIntensity: 0.6 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.14), cloth); g.add(body);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.28, 12, 1, false, 0, Math.PI).rotateZ(Math.PI/2).rotateX(Math.PI/2), cloth); top.position.y = 0.17; g.add(top);
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.15, 0.03), dark); flap.position.set(0, 0.12, 0.075); g.add(flap);
+  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.05), dark); pocket.position.set(0, -0.08, 0.09); g.add(pocket);
+  for (const x of [-0.09, 0.09]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.02), metal); b.position.set(x, 0.06, 0.092); g.add(b); }
+  for (const x of [-0.08, 0.08]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.36, 0.02), dark); s.position.set(x, 0, -0.08); g.add(s); }   // the straps
+  return g;
+}
+const BAG = { g: makeBackpack(), items: [], hand: -1, gripWas: [false, false] };
+BAG.g.visible = false; scene.add(BAG.g);
+BAG.tag = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 64; const t = new THREE.CanvasTexture(c);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(0.3, 0.075, 1); s.position.y = 0.3; s.visible = false; BAG.g.add(s); return { c, t, s }; })();
+const bagValue = () => BAG.items.reduce((v, L) => v + LOOT_TYPES[L.type].v, 0);
+function drawBagTag() {
+  const x = BAG.tag.c.getContext('2d'); x.clearRect(0, 0, 256, 64);
+  if (!BAG.items.length) { BAG.tag.s.visible = false; return; }
+  x.fillStyle = '#ffd24a'; x.beginPath(); x.roundRect(4, 6, 248, 52, 14); x.fill();
+  x.fillStyle = '#3a2800'; x.font = '900 32px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(BAG.items.length + '/' + BAG_MAX + '  $' + bagValue(), 128, 34); BAG.tag.t.needsUpdate = true; BAG.tag.s.visible = true;
+}
+function bagLoot(L) {
+  if (BAG.items.length >= BAG_MAX) { flash('Your backpack is full (' + BAG_MAX + ' things). Take it to a safe zone!', 'rgba(120,70,10,.92)'); return; }
+  L.inBag = true; L.g.visible = false; L.hand = -1; BAG.items.push(L);
+  for (const h of hands) pulse(h, 0.6, 80);
+  squelch(0.15); drawBagTag();
+  flash('In your backpack: ' + BAG.items.length + '/' + BAG_MAX + ' worth $' + bagValue() + '. Get to a safe zone to cash in.', 'rgba(60,80,20,.92)');
+}
+function sellBag() {
+  const n = BAG.items.length, v = bagValue();
+  coins += v; saveProgress(); drawWrist(); pcDraw(); if (accReady) drawAcc();
+  for (const L of BAG.items) { L.inBag = false; L.g.visible = true; lootHome(L, 60000 + Math.random()*60000); }
+  BAG.items = []; drawBagTag();
+  for (let k = 0; k < 50; k++) emit(BAG.g.position, k % 2 ? '#ffd24a' : '#7dff5a', 1.8, 1, 2);
+  for (const h of hands) pulse(h, 0.8, 200);
+  flash('BACKPACK CASHED IN: ' + n + (n > 1 ? ' things' : ' thing') + '  +' + v + ' coins  (' + coins + ')', 'rgba(150,110,10,.94)');
+}
+const bagFwd = new V3(), bagHead = new V3();
+function bagTick(can, now) {
+  BAG.g.visible = !!mode && !meMonster;
+  headWorld(bagHead); camera.getWorldDirection(bagFwd); bagFwd.y = 0; if (bagFwd.lengthSq() < 1e-6) bagFwd.set(0, 0, -1); bagFwd.normalize();
+  const yaw = Math.atan2(-bagFwd.x, -bagFwd.z);
+  // taking it off / putting it back on
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i], g = can && gripOf(h) && !armGone(h) && !handLoot[i];
+    if (g && !BAG.gripWas[i] && BAG.hand < 0 && h.last.distanceTo(BAG.g.position) < BAG_REACH) { BAG.hand = i; pulse(h, 0.7, 80); }
+    if (!g && BAG.hand === i) { BAG.hand = -1; pulse(h, 0.4, 50); }
+    BAG.gripWas[i] = g;
+  }
+  if (!can && BAG.hand >= 0) BAG.hand = -1;
+  if (BAG.hand >= 0) {                     // in your hand, hanging by its top strap
+    BAG.g.position.copy(hands[BAG.hand].last); BAG.g.position.y -= 0.2; BAG.g.rotation.set(0, yaw, 0);
+  } else {                                 // on your back, between your shoulders
+    BAG.g.position.set(bagHead.x - bagFwd.x*0.24, bagHead.y - 0.45, bagHead.z - bagFwd.z*0.24); BAG.g.rotation.set(0.08, yaw, 0);
+  }
+  if (!BAG.items.length) return;
+  if (dead) {                              // caught with a full bag: it all spills out and goes back to the stores
+    for (const L of BAG.items) { L.inBag = false; L.g.visible = true; lootHome(L, 30000); }
+    BAG.items = []; drawBagTag(); return;
+  }
+  if (mode && !meMonster && (isSafe(bagHead) || isSafe(BAG.g.position))) sellBag();
+}
+
 const wristYaw = new THREE.Quaternion(), wrV = [new V3(), new V3()];
 const clock = new THREE.Clock();
 let pickTimer = 0, wasSafe = true;
@@ -4768,20 +5001,24 @@ let pickTimer = 0, wasSafe = true;
 // and say what went wrong once, so it can be reported
 // Self-update: headsets keep old copies of the page, so players can end up on an old, buggy version. Every couple of
 // minutes, look at the live page; if it's newer, reload now (or, in VR, say so and reload the moment they leave VR)
-const BUILD = 'b44';
 let updateReady = false;
+const buildNum = b => parseInt(String(b || '').slice(1)) || 0;
 async function checkUpdate() {
-  if (updateReady || document.hidden || location.protocol === 'file:') return;
+  if (updateReady || (document.hidden && !renderer.xr.isPresenting) || location.protocol === 'file:') return;
   try {
     const t = await (await fetch(location.pathname + '?u=' + Date.now(), { cache: 'no-store' })).text();
     const m = t.match(/const BUILD = '([^']+)'/);
     if (!m || m[1] === BUILD) return;
     updateReady = true;
-    if (renderer.xr.isPresenting) flash('A NEW VERSION IS OUT! Take off your headset or leave VR to update.', 'rgba(20,90,40,.94)');
-    else location.reload();
+    if (renderer.xr.isPresenting) updateNotice(); else location.reload();   // (not playing yet: just load the new one)
   } catch (e) {}
 }
-setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 120000);
+// In VR: nobody gets thrown out mid-game. A notice keeps coming back until they restart; leaving VR loads the new version.
+function updateNotice() {
+  const say = () => { if (!renderer.xr.isPresenting) return; flash('UPDATE REQUIRED: restart the game to get the new version.', 'rgba(20,90,40,.94)'); setTimeout(say, 20000); };
+  say();
+}
+setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 45000);
 renderer.xr.addEventListener('sessionend', () => { if (updateReady) location.reload(); });
 let frameErrs = 0;
 { const sal = renderer.setAnimationLoop.bind(renderer);
@@ -4803,8 +5040,8 @@ renderer.setAnimationLoop(() => {
   camera.getWorldDirection(tB); wristYaw.setFromAxisAngle(Y_UP, Math.atan2(-tB.x, -tB.z));
   for (const h of hands) {
     h.mesh.position.copy(h.last); h.mesh.visible = !!mode && !armGone(h);
-    if (h.gripSpace && h.ctrl && !h.lost) h.gripSpace.getWorldQuaternion(h.mesh.quaternion).multiply(h === hands[0] ? HAND_STRAIGHT_L : HAND_STRAIGHT_R);
-    else if (h.ctrl && !h.lost) h.ctrl.getWorldQuaternion(h.mesh.quaternion).multiply(HAND_FWD);
+    // the hand points exactly where the controller points (its pointing ray), not along its tilted handle
+    if (h.ctrl && !h.lost) h.ctrl.getWorldQuaternion(h.mesh.quaternion).multiply(HAND_FWD);
     else h.mesh.quaternion.copy(wristYaw).multiply(HAND_FWD);
     // fingers follow the grip and trigger
     const g = h.gp ? (h.gp.buttons[1]?.value || 0) : (h.simGrip ? 1 : 0), t = h.gp ? (h.gp.buttons[0]?.value || 0) : 0, u = h.mesh.userData, k = Math.min(1, dt*20);
