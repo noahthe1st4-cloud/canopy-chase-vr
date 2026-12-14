@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b58';   // bump on every upload: players on older copies get updated
+const BUILD = 'b59';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -3101,7 +3101,7 @@ function lurkBrain(dt) {
     goal = LK.goal; speed = WALK*(1 + 0.45*LK.hunger);
   }
   // The pounce, in three beats you can read:
-  //  1. WIND-UP (0.3 s): it shrieks and digs in. Where it's going to leap is decided right now, at where it thinks you'll be.
+  //  1. WIND-UP (0.3 s): it shrieks, still running. Where it's going to leap is decided right now, at where it thinks you'll be.
   //  2. LUNGE (0.45 s): it flies that way and can't steer. Sidestep during the wind-up and it sails straight past.
   //  3. MISS: it crashes down and needs a second to get up and turn round. That's your window to get away.
   if (LK.st === 'chase' && !LK.lunge && !LK.wind && now > LK.lungeCool && now > LK.stumble && goal && LK.seen) {
@@ -3117,7 +3117,8 @@ function lurkBrain(dt) {
     }
   }
   if (LK.wind) {
-    LK.vel.multiplyScalar(Math.exp(-5*dt));   // digs its feet in
+    // it keeps running flat out through the shriek (no stopping), swinging round to the way it's about to leap
+    { const sp = Math.max(Math.hypot(LK.vel.x, LK.vel.z), RUN*0.8); LK.vel.x += (LK.lungeDir.x*sp - LK.vel.x)*Math.min(1, dt*6); LK.vel.z += (LK.lungeDir.z*sp - LK.vel.z)*Math.min(1, dt*6); }
     const want = Math.atan2(-LK.lungeDir.x, -LK.lungeDir.z);
     LK.yaw += clamp(Math.atan2(Math.sin(want - LK.yaw), Math.cos(want - LK.yaw)), -dt*6, dt*6);
     if (now > LK.wind) {
