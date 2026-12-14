@@ -68,11 +68,11 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
   x.putImageData(img, 0, 0);
   document.getElementById('splash').style.backgroundImage = 'url(' + c.toDataURL() + ')';
 })();
-</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Monster model "Gorilla Tag Monster Pack" by <a href="https://sketchfab.com/Icemonkvr">Icemonkvr</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-monster-pack-1a2f38802dad4e3b9c45c5742eac6487">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Play place monster "Partygoer entity 67 remake [Backrooms]" by <a href="https://sketchfab.com/ZamuelWarrior">SamelCookies</a> (<a href="https://sketchfab.com/3d-models/partygoer-entity-67-remake-backrooms-2936f8e1045848b49203b51f060a243a">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. TV studio monster "Gorilla tag horror GTH fanmade monster" by <a href="https://sketchfab.com/sigma67">sigma67</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-horror-gth-fanmade-monster-f63ca5a5c58e4a328098d63237e1a054">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Textures and 3D props from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+</script><p class="credit">Gorilla model by <a href="https://poly.pizza/m/bmfQ1j9CeO2">Poly by Google</a>, licensed <a href="https://creativecommons.org/licenses/by/3.0/">CC BY</a>. Player model by <a href="https://sketchfab.com/DioxideJrs">DioxideJrs</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-fangame-player-model-comes-w-rig-f1e91bfc9ea449ca9e4c198812d50144">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Monster model "Gorilla Tag Monster Pack" by <a href="https://sketchfab.com/Icemonkvr">Icemonkvr</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-monster-pack-1a2f38802dad4e3b9c45c5742eac6487">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Play place monster "Partygoer entity 67 remake [Backrooms]" by <a href="https://sketchfab.com/ZamuelWarrior">SamelCookies</a> (<a href="https://sketchfab.com/3d-models/partygoer-entity-67-remake-backrooms-2936f8e1045848b49203b51f060a243a">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. TV studio monster "Gorilla tag horror GTH fanmade monster" by <a href="https://sketchfab.com/sigma67">sigma67</a> (<a href="https://sketchfab.com/3d-models/gorilla-tag-horror-gth-fanmade-monster-f63ca5a5c58e4a328098d63237e1a054">source</a>), licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY</a>. Music: "God Rest You Merry, Gentlemen" by The Carol Singers (Edison, 1917, public domain), restored by Adam Cuerden, via <a href="https://commons.wikimedia.org/wiki/File:God_Rest_You_Merry,_Gentlemen.ogg">Wikimedia Commons</a>. Monster roar "monster-roar-02" by freesound_community via <a href="https://pixabay.com/sound-effects/monster-roar-02-102957/">Pixabay</a>. Textures and 3D props from <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b61';   // bump on every upload: players on older copies get updated
+const BUILD = 'b62';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -722,6 +722,8 @@ function loadSfx() {
     fetch(n + '.wav').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX[n] = buf; }).catch(e => console.warn('could not load ' + n, e));
   // the monster's jump-scare screech (screech.mp3)
   fetch('screech.mp3').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX.screech = buf; }).catch(e => console.warn('could not load screech', e));
+  // every monster's jump-scare roar (roar.mp3), played start to finish
+  fetch('roar.mp3').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => { SFX.roar = buf; }).catch(e => console.warn('could not load roar', e));
   // background music: "God Rest You Merry, Gentlemen", The Carol Singers, Edison 1917 (public domain; restoration by
   // Adam Cuerden via Wikimedia Commons). Looped quietly through a band-pass so it sounds like old mall ceiling speakers.
   fetch('music.ogg').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(buf => {
@@ -820,6 +822,13 @@ function screech(vol) {
   const t = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = SFX.screech;
   g.gain.setValueAtTime(3*vol, t); g.gain.setValueAtTime(3*vol, t + 2.4); g.gain.linearRampToValueAtTime(0.0001, t + 3);
   s.connect(g).connect(master); s.start(t, 0.45); s.stop(t + 3.05);
+}
+// the jump scare, for every monster: the whole roar, right in your face (the old screech until it has loaded)
+const ROAR_VOL = 1.0;
+function roarScare(vol) {
+  if (!ac || vol < 0.03) return;
+  if (!SFX.roar) { screech(vol); return; }
+  playSfx('roar', ROAR_VOL*vol);
 }
 function audioTick(dt) {
   if (!ac || !master) return;
@@ -3241,7 +3250,7 @@ function spiderScare(fwdX, fwdZ, rX, rZ, now) {
   lkSpider.position.copy(LK.pos).add(kS4.copy(R).sub(rest));
   const d = V.distanceTo(eyeH), me = K.v === selfId;
   if (!K.scared) {
-    K.scared = 1; screech(me ? 1 : near(d, 30));
+    K.scared = 1; roarScare(me ? 1 : near(d, 30));
     if (me) { hitFlash.material.color.set('#ffffff'); hitFlash.material.opacity = 0.5; for (const h of hands) pulse(h, 1, 1000); }
   }
   if (k > SCARE_HIT && !K.bit) {                                                        // it bites: cut to black
@@ -3691,7 +3700,7 @@ function onRip(d, from) {
     headWorld(tA); if (isSafe(tA)) return;
     dead = { kind: 'held', by: from, h: d.h ? 1 : 0, t0: performance.now(), ripped: false };
     vel.set(0, 0, 0); velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0);
-    scream(); hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 0.45;
+    roarScare(1); hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 0.45;
     for (const h of hands) pulse(h, 1, 400);
     flash('IT HAS YOU', 'rgba(110,0,0,.92)');
   } else if (d.a === 'drop' && dead?.kind === 'held' && !dead.ripped && dead.by === from) {
@@ -4812,6 +4821,7 @@ async function connect(roomName) {
     let getCall; [sendCall, getCall] = action('call'); getCall((d, id) => onCall(d, id));
     let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; p.toolK = d?.k === 'ban' ? 'ban' : 'kick'; });
     let getHold; [sendHold, getHold] = action('hold'); getHold((d, id) => setPeerHold(addPeer(id), d));
+    let getRevk; [sendRevk, getRevk] = action('revk'); getRevk(d => onRevk(d));   // the owner took someone's admin powers away (any game passes these on)
     let getMapC; [sendMapC, getMapC] = action('mapc'); getMapC(d => { if (d && typeof d.m === 'string' && MAPS[d.m]) chooseMap(d.m, true); });   // a friend took the room to another map
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
@@ -4824,6 +4834,7 @@ async function connect(roomName) {
       if (meMonster) sendBem(bemMsg(), id);
       if (gateTime) sendGate({ o: gateOpen, t: gateTime }, id);
       if (isOwner || isAdmin) staffHello(id);
+      if (revokes?.size) sendRevk?.(revList(), id);
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
@@ -4983,7 +4994,8 @@ async function onAdm(d, id) {
   admSeen.add(d.n);
   const p = addPeer(id);
   if (rank === 'owner' && !p.owner) { p.owner = true; relabel(p); refreshBoard(); }
-  if (rank === 'admin' && !p.admin) { p.admin = true; p.adminPub = d.k; relabel(p); refreshBoard(); }
+  if (rank === 'admin') noteAdmin(d.k, p.name, d.e);
+  if (rank === 'admin' && !p.admin) { p.admin = true; p.adminPub = d.k; p.adminE = +d.e; relabel(p); refreshBoard(); }
   applyAdm(d, id, rank);
 }
 function applyAdm(d, from, rank = 'owner') {
@@ -5018,7 +5030,7 @@ function applyAdm(d, from, rank = 'owner') {
       const [k, e, cs] = d.a.split('.'), E = +e;
       if (!/^[0-9a-f]{64}$/.test(k || '')) break;
       revoked.delete(k); saveRevoked();
-      if (tp) { tp.admin = true; tp.adminPub = k; relabel(tp); refreshBoard(); }
+      if (tp) { tp.admin = true; tp.adminPub = k; tp.adminE = E; relabel(tp); refreshBoard(); }
       if (k === devPub && !isOwner) certOk(k, E, cs).then(ok => {
         if (!ok) return;
         adminCert = { e: E, cs }; store('cc_admin', JSON.stringify(adminCert)); isAdmin = true;
@@ -5117,6 +5129,8 @@ function drawModMenu() {
   };
   text(isOwner ? '\u2605 OWNER MENU' : '\u25C6 ADMIN MENU', 24, 44, '900 40px Nunito, sans-serif', isOwner ? '#ffd34a' : '#6ad0ff');
   btn(770, 16, 115, 56, 'CLOSE', () => { M.g.visible = false; }, '#5a1a1a');
+  if (isOwner) btn(540, 16, 215, 56, M.view === 'admins' ? 'BACK' : 'ADMINS (' + adminList.length + ')', () => { M.view = M.view === 'admins' ? '' : 'admins'; M.apage = 0; M.revArm = null; }, '#1a3a5a', M.view === 'admins');
+  if (isOwner && M.view === 'admins') { drawAdminList(x, text, btn); M.tex.needsUpdate = true; return; }
   text('EVERYONE', 24, 100, '800 22px Nunito, sans-serif', '#cbbf9f');
   btn(15, 118, 210, 64, ADM.lurkOff ? 'MONSTER: OFF' : 'MONSTER: ON', () => adm('lurk', '*', ADM.lurkOff ? '1' : '0'), undefined, ADM.lurkOff);
   btn(235, 118, 210, 64, 'END ROUND', () => adm('end'));
@@ -5162,10 +5176,10 @@ function drawModMenu() {
     btn(450, 402, 212, 66, mu ? 'UNMUTE' : 'MUTE', () => adm('mute', p.id, mu ? '0' : '1'), undefined, mu);
     btn(673, 402, 212, 66, 'MAKE MONSTER', () => adm('monster', p.id));
     if (isOwner) btn(450, 478, 212, 66, p.admin ? 'REMOVE ADMIN' : 'MAKE ADMIN', () => {
-      if (p.admin) { adm('ungrant', p.id, p.adminPub || p.devPub || ''); flash(p.name + ' is no longer an admin.', OWN_BG); return; }
+      if (p.admin) { revokeAdmin(p.adminPub || p.devPub || ''); flash(p.name + ' is no longer an admin.', OWN_BG); return; }
       if (!p.devPub) { flash(p.name + '\'s game needs to update before they can be an admin.', OWN_BG); return; }
       const k = p.devPub, e = Date.now() + ADMIN_DAYS*864e5;
-      ownerSign(certText(k, e)).then(cs => { adm('grant', p.id, k + '.' + e + '.' + cs); flash(p.name + ' is now an admin.', OWN_BG); });
+      ownerSign(certText(k, e)).then(cs => { adm('grant', p.id, k + '.' + e + '.' + cs); noteAdmin(k, p.name, e); flash(p.name + ' is now an admin.', OWN_BG); });
     }, p.admin ? '#1a4a6a' : '#1a3a5a', p.admin);
     btn(isOwner ? 673 : 450, 478, isOwner ? 212 : 435, 66, armed ? (isOwner ? 'TOUCH AGAIN' : 'TOUCH AGAIN TO KICK') : 'KICK', () => {
       if (M.kickArm === p.id && performance.now() < M.kickT) { adm('kick', p.id); flash('Kicked ' + p.name + '.', OWN_BG); M.sel = null; M.kickArm = null; }
@@ -5178,6 +5192,42 @@ function drawModMenu() {
   btn(600, 604, 140, 72, '+10 LEVELS', () => giveLevels(10), '#2a4a1a');
   btn(750, 604, 135, 72, 'MAX', () => giveLevels(MAX_LEVEL), '#4a3a0a');
   M.tex.needsUpdate = true;
+}
+// the owner's ADMINS page: everyone they've made an admin, online or not, each with a REMOVE button
+const AL_PER = 7;
+function drawAdminList(x, text, btn) {
+  const M = modMenu, now = Date.now();
+  for (const r of adminList) {
+    const p = [...peers.values()].find(q => q.adminPub === r.k || q.devPub === r.k);
+    r.on = !!p;
+    if (p && p.name && p.name !== 'Player' && p.name !== r.n) { r.n = String(p.name).slice(0, 20); saveAdminList(); }
+  }
+  text('YOUR ADMINS', 24, 100, '800 22px Nunito, sans-serif', '#cbbf9f');
+  text('Removing works even if they\'re offline: their admin powers stop the next time they play.', 24, 132, '700 19px Nunito, sans-serif', '#8a8070');
+  if (!adminList.length) {
+    text('You haven\'t made anyone an admin yet.', 450, 330, '700 26px Nunito, sans-serif', '#8a8070', 'center');
+    text('(Admins you made before this update show up here once you see them online.)', 450, 372, '700 19px Nunito, sans-serif', '#6a6458', 'center');
+    return;
+  }
+  const pages = Math.max(1, Math.ceil(adminList.length/AL_PER)); M.apage = Math.min(M.apage || 0, pages - 1);
+  adminList.slice(M.apage*AL_PER, M.apage*AL_PER + AL_PER).forEach((r, i) => {
+    const y = 156 + i*64;
+    x.fillStyle = '#241f18'; x.fillRect(15, y, 870, 56);
+    x.fillStyle = r.on ? '#4ad04a' : '#5a5448'; x.beginPath(); x.arc(40, y + 28, 11, 0, 7); x.fill();
+    text('◆ ' + (r.n || 'Unknown player'), 62, y + 29, '800 25px Nunito, sans-serif', '#fff');
+    const days = Math.ceil(((r.e || 0) - now)/864e5);
+    text((r.on ? 'ONLINE' : 'OFFLINE') + ' · ' + (days > 0 ? days + (days === 1 ? ' day left' : ' days left') : 'EXPIRED'), 400, y + 29, '700 20px Nunito, sans-serif', r.on ? '#8ae08a' : '#8a8070');
+    const armed = M.revArm === r.k && performance.now() < M.revT;
+    btn(665, y + 4, 212, 48, armed ? 'TOUCH AGAIN' : 'REMOVE ADMIN', () => {
+      if (M.revArm === r.k && performance.now() < M.revT) { const n = r.n || 'That player'; revokeAdmin(r.k); flash(n + ' is no longer an admin.', OWN_BG); M.revArm = null; }
+      else { M.revArm = r.k; M.revT = performance.now() + 3000; }
+    }, armed ? '#b01818' : '#5a1a1a');
+  });
+  if (pages > 1) {
+    btn(15, 616, 140, 60, '◀', () => { M.apage = (M.apage + pages - 1) % pages; M.revArm = null; });
+    text((M.apage + 1) + ' / ' + pages, 450, 646, '800 24px Nunito, sans-serif', '#cbbf9f', 'center');
+    btn(745, 616, 140, 60, '▶', () => { M.apage = (M.apage + 1) % pages; M.revArm = null; });
+  }
 }
 function giveLevels(k) {
   const lv = levelOf(totalXP);
@@ -5204,12 +5254,54 @@ function openModMenu() {
 // an admin means the owner's game signs that player's device key with an expiry date. The admin's game shows that
 // signed note, and signs its own commands with its device key; everyone checks both before treating them as an admin.
 const ADMIN_DAYS = 60;
-let devSeed = null, devPub = '', adminCert = null, sendStaff = null, sendTool = null;
+let devSeed = null, devPub = '', adminCert = null, sendStaff = null, sendTool = null, sendRevk = null;
 { let h = stored('cc_dev'); if (!/^[0-9a-f]{64}$/.test(h || '')) { h = toHex(crypto.getRandomValues(new Uint8Array(32))); store('cc_dev', h); } devSeed = fromHex(h); }
 const revoked = new Set((() => { try { const a = JSON.parse(stored('cc_revoked') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } })());
 const saveRevoked = () => store('cc_revoked', JSON.stringify([...revoked].slice(-100)));
+// Taking admin away: the owner signs a note ('revoke|key|time'). Every game that gets one keeps it and passes it on to
+// whoever it meets, so it reaches the admin's own game (and everyone else's) even when the owner isn't playing. It cancels
+// any admin note made before that time; making them an admin again later gives a newer note, which still works.
+var revokes = new Map((() => { try { const a = JSON.parse(stored('cc_revokes') || '[]'); return Array.isArray(a) ? a.filter(r => r && /^[0-9a-f]{64}$/.test(r.k) && Number.isFinite(r.t) && typeof r.s === 'string').map(r => [r.k, r]) : []; } catch (e) { return []; } })());
+const saveRevokes = () => store('cc_revokes', JSON.stringify([...revokes.values()].slice(-200)));
+const revList = () => [...revokes.values()].slice(-200);
+const revokedCert = (k, e) => { const r = revokes.get(k); return !!r && r.t >= +e - ADMIN_DAYS*864e5; };
+async function onRevk(d) {
+  if (!Array.isArray(d)) return;
+  let changed = false;
+  for (const r of d.slice(0, 200)) {
+    if (!r || !/^[0-9a-f]{64}$/.test(r.k) || !Number.isFinite(r.t) || r.t > Date.now() + 864e5 || typeof r.s !== 'string') continue;
+    const old = revokes.get(r.k); if (old && old.t >= r.t) continue;
+    if (!await ownerCheck('revoke|' + r.k + '|' + r.t, r.s)) continue;
+    revokes.set(r.k, { k: r.k, t: r.t, s: r.s }); changed = true; applyRevoke(r.k);
+  }
+  if (changed) saveRevokes();
+}
+function applyRevoke(k) {
+  for (const q of peers.values()) if (q.admin && q.adminPub === k && (!Number.isFinite(q.adminE) || revokedCert(k, q.adminE))) { q.admin = false; relabel(q); }
+  if (k === devPub && isAdmin && adminCert && revokedCert(k, adminCert.e)) { isAdmin = false; adminCert = null; store('cc_admin', ''); modMenu.g.visible = false; flash('The owner took away your admin powers.', OWN_BG); }
+  const i = adminList.findIndex(a => a.k === k); if (i >= 0 && revokedCert(k, adminList[i].e || 0)) { adminList.splice(i, 1); saveAdminList(); }
+  refreshBoard(); if (modMenu.g.visible) drawModMenu();
+}
+// the owner's list of everyone they've made an admin (kept on the owner's headset), so they can take it away any time
+var adminList = (() => { try { const a = JSON.parse(stored('cc_admins') || '[]'); return Array.isArray(a) ? a.filter(r => r && /^[0-9a-f]{64}$/.test(r.k)) : []; } catch (e) { return []; } })();
+const saveAdminList = () => store('cc_admins', JSON.stringify(adminList.slice(-100)));
+function noteAdmin(k, name, e) {
+  if (!isOwner || !/^[0-9a-f]{64}$/.test(k || '') || !Number.isFinite(+e) || revokedCert(k, e)) return;
+  let r = adminList.find(a => a.k === k); if (!r) { r = { k }; adminList.push(r); }
+  if (name && name !== 'Player') r.n = String(name).slice(0, 20);
+  r.e = Math.max(+e, r.e || 0); saveAdminList();
+}
+async function revokeAdmin(k) {
+  if (!isOwner || !/^[0-9a-f]{64}$/.test(k || '')) return;
+  const t = Date.now(), s = await ownerSign('revoke|' + k + '|' + t);
+  revokes.set(k, { k, t, s }); saveRevokes();
+  const i = adminList.findIndex(a => a.k === k); if (i >= 0) { adminList.splice(i, 1); saveAdminList(); }
+  applyRevoke(k);
+  sendRevk?.([{ k, t, s }]);
+  adm('ungrant', '*', k);   // (for games that haven't updated yet)
+}
 const certText = (k, e) => 'admin|' + k + '|' + e;
-async function certOk(k, e, cs) { return typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) && Number.isFinite(+e) && +e > Date.now() && !revoked.has(k) && await ownerCheck(certText(k, +e), cs); }
+async function certOk(k, e, cs) { return typeof k === 'string' && /^[0-9a-f]{64}$/.test(k) && Number.isFinite(+e) && +e > Date.now() && !revoked.has(k) && !revokedCert(k, e) && await ownerCheck(certText(k, +e), cs); }
 async function keyCheck(k, t, sig) { try { return typeof sig === 'string' && await (await loadEd()).verifyAsync(fromHex(sig), enc(t), fromHex(k)); } catch (e) { return false; } }
 const devSign = async t => toHex(await (await loadEd()).signAsync(enc(t), devSeed));
 loadEd().then(async ed => {
@@ -5227,8 +5319,8 @@ async function announceStaff(to) {
 async function onStaff(d, id) {
   if (!d || !Number.isFinite(d.t) || Math.abs(Date.now() - d.t) > 600000) return;
   if (!await certOk(d.k, d.e, d.cs) || !await keyCheck(d.k, 'staff|' + id + '|' + roomKey() + '|' + d.t, d.s)) return;
-  const p = addPeer(id); if (p.admin) return;
-  p.admin = true; p.adminPub = d.k; relabel(p); refreshBoard();
+  const p = addPeer(id); noteAdmin(d.k, p.name, d.e); if (p.admin) return;
+  p.admin = true; p.adminPub = d.k; p.adminE = +d.e; relabel(p); refreshBoard();
 }
 
 // ---------- the staff room's door, sign, lamp, and the kick hammer on its rack ----------
@@ -5772,7 +5864,7 @@ let roomChain = Promise.resolve();
 function goRoom(key, shown) { roomChain = roomChain.then(() => goRoomNow(key, shown)).catch(() => {}); return roomChain; }
 async function goRoomNow(key, shown) {
   const old = room; room = null;
-  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendBem = sendRip = sendSplit = sendOwn = sendAdm = sendStaff = sendTool = sendCall = sendHold = sendMapC = null; addStreamTo = removeStreamAll = null;
+  sendPose = sendProf = sendCheek = sendGate = sendLurk = sendEat = sendBem = sendRip = sendSplit = sendOwn = sendAdm = sendStaff = sendRevk = sendTool = sendCall = sendHold = sendMapC = null; addStreamTo = removeStreamAll = null;
   ADM.lurkOff = false; ADM.frozen.clear(); ADM.muted.clear(); adminFrozen = false;
   try { await old?.leave?.(); } catch(e) {}
   for (const id of [...peers.keys()]) removePeer(id);
