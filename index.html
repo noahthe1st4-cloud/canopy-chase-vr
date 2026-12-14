@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b62';   // bump on every upload: players on older copies get updated
+const BUILD = 'b63';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -664,7 +664,7 @@ function gateTick(dt) {
       sendGate?.({ o: gateOpen, t: gateTime });
       pulse(h, 0.7, 60);
       if (ac) { const t = ac.currentTime; tone('square', 300, 280, t, 0.06, 0.08, 1500); tone('sawtooth', 70, 60, t + 0.05, 1.2, 0.06, 400); }
-      flash(gateOpen ? 'Gate opening' : 'Gate closing', 'rgba(40,40,40,.85)');
+      
     }
   }
 }
@@ -2794,7 +2794,7 @@ function mutBoardTick(now) {
 
 // ---------- the Lurker: a huge starving thing that roams the mall. It can't get into the safe store. ----------
 // One player (the first id alphabetically) runs its brain and sends where it is; everyone animates it.
-const LURK_SIGHT = 15, LURK_FOV = Math.cos(65*Math.PI/180), LURK_HEAR = 4, WALK = 1.3, RUN = 4.4, LURK_R = 0.45, LS = 2.1;
+const LURK_SIGHT = 15, LURK_FOV = Math.cos(65*Math.PI/180), LURK_HEAR = 4, WALK = 1.45, RUN = 4.9, LURK_R = 0.45, LS = 2.1;
 const LK = { pos: new V3(0, 0, 14), yaw: Math.PI, st: 'wander', tgt: null, last: new V3(), lostT: 0, lookT: 0, path: [], pathT: 0,
   goal: null, idleT: 0, kill: null, walk: 0, speed: 0, net: new V3(0, 0, 14), netYaw: Math.PI, stuckT: 0, sendT: 0,
   vel: new V3(), track: new Map(), lastV: new V3(), hunger: 0.3, lunge: 0, lungeCool: 0, stumble: 0, searchLeft: 0, searchAt: null,
@@ -3115,7 +3115,7 @@ function lurkBrain(dt) {
   //  1. WIND-UP (0.3 s): it shrieks, still running. Where it's going to leap is decided right now, at where it thinks you'll be.
   //  2. LUNGE (0.45 s): it flies that way and can't steer. Sidestep during the wind-up and it sails straight past.
   //  3. MISS: it crashes down and needs a second to get up and turn round. That's your window to get away.
-  if (LK.st === 'chase' && !LK.lunge && !LK.wind && now > LK.lungeCool && now > LK.stumble && goal && LK.seen) {
+  if (false) {   // (the pounce is switched off: it just runs at you, steadily)
     const pl = list.find(q => q.id === LK.tgt);
     if (pl) {
       const fd = Math.hypot(pl.head.x - LK.pos.x, pl.head.z - LK.pos.z);
@@ -3301,7 +3301,7 @@ function deathTick(dt) {
     if (k < SCARE_HIT) { T.x += (Math.random() - 0.5)*0.02; T.y += (Math.random() - 0.5)*0.02; T.z += (Math.random() - 0.5)*0.02; }
     headWorld(tA); rig.position.add(tB.copy(T).sub(tA)); rig.updateMatrixWorld(true); lastRigPos.copy(rig.position);
     if (k > SCARE_HIT) { blackout.visible = true; blackout.material.opacity = 1; }
-    if (k > SCARE_END - 0.2) { dead = null; respawn(); flash('IT GOT YOU. You woke up in the ' + safeName.toLowerCase() + '.', 'rgba(80,10,10,.9)'); }
+    if (k > SCARE_END - 0.2) { dead = null; respawn(); }
     return;
   }
   // it holds you up off the ground by the throat, face to face; when it's done it lets you drop
@@ -3321,7 +3321,7 @@ function deathTick(dt) {
   if (k > 6.0) { blackout.visible = true; blackout.material.opacity = Math.min(1, (k - 6.0)/1.0); }
   if (k > 7.6) {
     dead = null; respawn();
-    flash('It tore your heart out and crushed it. You woke up in the ' + safeName.toLowerCase() + '.', 'rgba(80,10,10,.9)');
+    
   }
 }
 
@@ -3353,7 +3353,7 @@ function lurkTick(dt) {
   }
   // it's after you: red edges, a scream the moment it sees you
   const onMe = LK.st === 'chase' && LK.tgt === selfId && !!mode;
-  if (onMe && !chasedMe) { if (lkSpider) shriek(0.6, 'shriek'); else roar(); flash('IT SEES YOU. RUN TO THE ' + safeName + '!', 'rgba(110,0,0,.92)'); for (const h of hands) pulse(h, 0.8, 300); }
+  if (onMe && !chasedMe) { for (const h of hands) pulse(h, 0.8, 300); }
   chaseXP(onMe);
   chasedMe = onMe; vignette.visible = onMe || !!dead;
   if (vignette.visible) vignette.material.opacity = 0.75 + 0.25*Math.sin(now/200);
@@ -3422,7 +3422,7 @@ function lurkTick(dt) {
       guts.material = veinMat; guts.visible = true;
     } else guts.material = gutsMat;
     if (k > 3.15 && !K.snap) { K.snap = 1; spray(chest, tA5.set(-fwdX, 0.1, -fwdZ), 25, 1.6, 0.5); squelch(0.5*near(chest.distanceTo(eyeH), 20)); }
-    if (k > 4.6 && !K.crushed) { K.crushed = 1; crushHeart(K.heart); if (K.v === selfId) flash('It crushed your heart.', 'rgba(110,0,0,.92)'); }
+    if (k > 4.6 && !K.crushed) { K.crushed = 1; crushHeart(K.heart); }
     lkAv.rotation.x = -0.15 + (k > 2.4 && k < 5.4 ? 0.12 : 0) - (k > 4.6 && k < 5.2 ? 0.1*Math.sin(k*30) : 0);
     if (k > 7.6) { LK.kill = null; LK.st = 'idle'; LK.idleT = 3; }
   }
@@ -3702,13 +3702,13 @@ function onRip(d, from) {
     vel.set(0, 0, 0); velHist.forEach(v => v.set(0, 0, 0)); velAvg.set(0, 0, 0);
     roarScare(1); hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 0.45;
     for (const h of hands) pulse(h, 1, 400);
-    flash('IT HAS YOU', 'rgba(110,0,0,.92)');
+    
   } else if (d.a === 'drop' && dead?.kind === 'held' && !dead.ripped && dead.by === from) {
     const w = d.w || [];
     dead = null;
     vel.set(+w[0] || 0, +w[1] || 0, +w[2] || 0).clampLength(0, 12);
     velHist.forEach(v => v.copy(vel)); velAvg.copy(vel); lastRigPos.copy(rig.position);
-    flash('It let go. RUN.', 'rgba(60,20,20,.9)');
+    
   }
 }
 function heldTick(k) {
@@ -3726,7 +3726,7 @@ function heldTick(k) {
   }
   for (const [i, s] of [[0, -1], [1, 1]]) { hands[i].last.set(tA.x + s*0.25, tA.y - 0.5, tA.z); }
   if (dead.kind === 'gate') {   // you're already in the store; after a few seconds you can move again
-    if (k > 4.5) { dead = null; flash('The gate crushed you in half. Watch the gate!', 'rgba(80,10,10,.9)'); }
+    if (k > 4.5) { dead = null; }
     return;
   }
   const r = (dead.rt ?? 0) + (dead.how === 'heart' ? 2.8 : 0);   // long enough to watch it crush your heart
@@ -3734,7 +3734,7 @@ function heldTick(k) {
   if (k > r + 2.2) {
     const why = dead.kind === 'gate' ? 'The gate crushed you.' : dead.how === 'heart' ? 'The monster tore your heart out.' : dead.how === 'saw' ? 'The Sawback cut you in half.' : dead.how === 'head' ? 'The monster tore your head off.' : 'The monster ripped you in half.';
     dead = null; respawn();
-    flash(why + ' You woke up in the ' + safeName.toLowerCase() + '.', 'rgba(80,10,10,.9)');
+    
   }
 }
 // the gate came down on your head: you're split down the middle and the halves fall either side
@@ -4035,7 +4035,7 @@ function heartRip(d) {
     if (dead && dead.kind === 'held') { dead.ripped = true; dead.rt = (performance.now() - dead.t0)/1000; dead.how = 'heart'; }
     hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 1; bloodOnScreen(0.8);
     for (const h of hands) pulse(h, 1, 700);
-    flash('IT TORE OUT YOUR HEART', 'rgba(110,0,0,.92)');
+    
   }
 }
 function holderPos(hd) {
@@ -4182,7 +4182,7 @@ function armEffect(d) {
   if (self) {
     hitFlash.material.color.set('#ff0000'); hitFlash.material.opacity = 0.6; bloodOnScreen(0.7);
     scream(); for (const hh of hands) pulse(hh, 1, 500);
-    flash('The gate took your ' + (s ? 'right' : 'left') + ' arm! It grows back in ' + ARM_REGROW/1000 + ' seconds.', 'rgba(120,10,10,.92)');
+    
     stumps.push({ id: selfId, s, until: performance.now() + 3500, t: 0 });
   } else {
     const p = peers.get(d.id);
@@ -4211,7 +4211,7 @@ function limbTick(dt) {
     if (Math.random() < beat*1.4) spray(elbow, tF.copy(handP).sub(elbow).normalize(), 3, 1 + beat*2.2, 0.2);
   }
   // arms growing back
-  for (const h of hands) if (h.gone && !armGone(h)) { h.gone = 0; flash('Your arm grew back.', 'rgba(40,90,50,.9)'); for (let k = 0; k < 20; k++) emit(h.last, '#ff4040', 1, 0.6, 1); }
+  for (const h of hands) if (h.gone && !armGone(h)) { h.gone = 0; for (let k = 0; k < 20; k++) emit(h.last, '#ff4040', 1, 0.6, 1); }
 }
 
 // ---------- the pedestal: a little statue of the Lurker on a glowing red stand, under a red ceiling light ----------
@@ -5496,7 +5496,7 @@ function onCheekMsg(d, from) {
   if (d.a === 'rip') {
     if (d.id === selfId) {
       const who = peers.get(from)?.name || 'Someone';
-      flash(who + ' ripped your butt cheek off!'); cheekSound(true);
+      cheekSound(true);
       for (const h of hands) pulse(h, 1, 200);
     } else {
       const p = peers.get(d.id);
@@ -7664,7 +7664,7 @@ renderer.setAnimationLoop(() => {
         else if (meMonster) { teleportHead(0, 1.5, 2); resyncBody(); }
         else respawn();
         headWorld(tA); if (!inMall(tA)) respawn();
-        flash('You got knocked outside the map, so you were put back.', 'rgba(40,40,60,.9)');
+        
       }
     } else outT = 0;
   }
@@ -7706,7 +7706,7 @@ renderer.setAnimationLoop(() => {
   dustTick(dt);
   if (mode) {
     headWorld(tA); const safe = isSafe(tA);
-    if (safe !== wasSafe && !dead) { wasSafe = safe; flash(safe ? 'Safe zone: nothing can get you in here' : 'You left the safe zone', safe ? 'rgba(20,90,40,.85)' : 'rgba(120,20,20,.85)'); }
+    if (safe !== wasSafe && !dead) { wasSafe = safe; }
   }
   voiceTick();
   if (msgUntil && performance.now() > msgUntil) { msgUntil = 0; camera.remove(msg); msg = null; }
