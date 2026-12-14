@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b64';   // bump on every upload: players on older copies get updated
+const BUILD = 'b65';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -236,6 +236,27 @@ function wallWithDoors(z, doors) {
 }
 wallWithDoors(MZ + 0.25, OPEN_STORES.filter(s => s[1] > 0).map(s => [s[0] - 2, s[0] + 2, DOOR_H]));
 wallWithDoors(-MZ - 0.25, [[-2, 2, 3.5], ...OPEN_STORES.filter(s => s[1] < 0).map(s => [s[0] - 2, s[0] + 2, DOOR_H])]);
+// the storefronts, modelled: pillars between the shops, steel frames round the windows (a mullion down the middle and a
+// kick plate along the bottom), frames round the doorways and round the shop signs. All solid.
+const STORE_X = [-26, -17, -8, 0, 8, 17, 26], FRONT_FX = [];
+for (const floorY of [0, UP]) for (const side of [-1, 1]) {
+  const zf = side*(MZ - 0.06);
+  for (const px of [-21.5, -12.5, -4, 4, 12.5, 21.5]) addBox(px, floorY + (floorY ? TOP - UP : UP)/2, side*(MZ - 0.15), 0.7, floorY ? TOP - UP : UP, 0.3, 'slab');
+  for (const cx of STORE_X) {
+    if (side < 0 && floorY === 0 && Math.abs(cx) < 6) continue;    // (the spawn store)
+    const open = floorY === 0 && OPEN_STORES.find(s => s[0] === cx && s[1] === side);
+    if (open) {
+      for (const sx of [-1, 1]) addBox(cx + sx*2.08, DOOR_H/2, zf, 0.16, DOOR_H, 0.12, 'rail');
+      addBox(cx, DOOR_H + 0.08, zf, 4.32, 0.16, 0.12, 'rail');
+      for (const y of [3.63, 4.37]) addBox(cx, y, zf, 4.8, 0.06, 0.08, 'rail');
+    } else {
+      for (const sx of [-1, 1]) addBox(cx + sx*2.88, floorY + 1.7, zf, 0.16, 3.1, 0.12, 'rail');
+      addBox(cx, floorY + 3.28, zf, 5.92, 0.12, 0.12, 'rail'); addBox(cx, floorY + 0.1, zf, 5.92, 0.2, 0.14, 'rail');
+      addBox(cx, floorY + 1.7, zf, 0.07, 3.0, 0.08, 'rail');
+      for (const y of [3.33, 4.17]) addBox(cx, floorY + y, zf, 5.8, 0.06, 0.08, 'rail');
+    }
+  }
+}
 // inside each open store: shelves down both sides, a pair of shelf islands (or arcade cabinets / clothes racks), a counter at the back.
 // coinSpots are places a coin can turn up.
 const coinSpots = [], arcadeScreens = [], counterSpots = [], shutterSpots = [];
@@ -6227,6 +6248,9 @@ function buildPlay(K) {
   for (const [z, st] of [[-11, true], [-5, true], [1, false], [7, true]]) table(-18, z, false, st);
   // ---- the prize counter ----
   K.box(-4, 0, -14.4, 8, 1.0, 0.8, wmat('#d8403a', padT, 1));
+  K.box(-4, 1.0, -14.4, 8.2, 0.06, 0.95, lam('#e8e0d0'), false); { const nose = K.put(new THREE.CylinderGeometry(0.05, 0.05, 8.2, 10), lam('#e8e0d0'), -4, 1.0, -13.93); nose.rotation.z = Math.PI/2; }
+  K.box(-4, 1.06, -14.55, 7.6, 0.5, 0.5, new THREE.MeshLambertMaterial({ color: '#a8d8f0', transparent: true, opacity: 0.3 }), false);
+  K.box(-4, 1.56, -14.55, 7.7, 0.04, 0.55, lam('#c8c8d0'), false);
   K.box(-4, 0, -15.6, 8, 2.6, 0.6, lam('#2a2030'));
   const plushM = ['#c88a5a', '#e8a0c0', '#8ad0f0', '#f0e080', '#a0e0a0'].map(c => lam(c));
   for (let i = 0; i < 16; i++) { const x = -7.6 + i*0.48, y = 1.25 + (i % 2)*0.7; const p = K.put(new THREE.SphereGeometry(0.17, 10, 8), plushM[i % 5], x, y, -15.2); p.scale.set(1, 1.1, 0.9); }
@@ -6251,6 +6275,19 @@ function buildPlay(K) {
     const geo = postGeo[h] ||= new THREE.CylinderGeometry(0.1, 0.1, h, 10);
     K.put(geo, tubeM, x, h/2, z); K.put(CAP, capM, x, h, z); K.solid(x, 0, z, 0.22, h, 0.22);
   }
+  // modelled: pointed roofs on the two towers (on four tall corner poles), foam pads round the bottom of every post,
+  // a skirting board round the room
+  for (const [x0, x1, z0, z1, y, rm] of [[9, 12, 0, 4, 4.4, RED], [-8, -4, 8, 11, 2.8, YEL]]) {
+    for (const x of [x0, x1]) for (const z of [z0, z1]) { K.put(new THREE.CylinderGeometry(0.08, 0.08, 2.0, 10), tubeM, x, y + 1.0 + 1.0, z); K.solid(x, y + 1.0, z, 0.18, 2.0, 0.18); }
+    const r = K.put(new THREE.ConeGeometry(Math.hypot(x1 - x0, z1 - z0)/2 + 0.45, 1.2, 4), rm, (x0 + x1)/2, y + 3.6, (z0 + z1)/2); r.rotation.y = Math.PI/4; r.scale.set((x1 - x0 + 0.9)/(z1 - z0 + 0.9) > 1 ? 1 : 1, 1, 1);
+    K.solid((x0 + x1)/2, y + 3.0, (z0 + z1)/2, x1 - x0 + 0.4, 0.2, z1 - z0 + 0.4);
+    K.put(CAP, capM, (x0 + x1)/2, y + 4.25, (z0 + z1)/2);
+  }
+  const FOAM = new THREE.CylinderGeometry(0.2, 0.2, 0.5, 14), foamCols = [RED, YEL, GRN, PUR];
+  posts.forEach(([x, z], i) => { if (topAt(x, z) + 1.0 >= 1.5) { K.put(FOAM, foamCols[i % 4], x, 0.25, z); K.solid(x, 0, z, 0.4, 0.5, 0.4); } });
+  const skirt = lam('#141020');
+  K.box(0, 0, -D + 0.04, 2*W, 0.2, 0.08, skirt, false); K.box(0, 0, D - 0.04, 2*W, 0.2, 0.08, skirt, false);
+  K.box(-W + 0.04, 0, 0, 0.08, 0.2, 2*D, skirt, false); K.box(W - 0.04, 0, 0, 0.08, 0.2, 2*D, skirt, false);
   // climbing nets
   const netT = repTex(canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#e8e0c8'; c.lineWidth = 7; for (let i = 0; i <= 2; i++) { c.beginPath(); c.moveTo(0, i*64); c.lineTo(w, i*64); c.stroke(); c.beginPath(); c.moveTo(i*64, 0); c.lineTo(i*64, h); c.stroke(); } }));
   const netM = new THREE.MeshLambertMaterial({ map: netT, alphaTest: 0.45, side: THREE.DoubleSide, color: '#d8d0b8' });
@@ -6546,17 +6583,41 @@ function buildTV(K) {
   // the houses: one storey and an attic, gable to the street, a porch you can climb onto, and a roof you can climb
   const roofGeo = (() => { const s = new THREE.Shape([new THREE.Vector2(-4.9, 0), new THREE.Vector2(4.9, 0), new THREE.Vector2(0, 2.8)]); const g = new THREE.ExtrudeGeometry(s, { depth: 9.8, bevelEnabled: false }); g.translate(0, 0, -4.9); return g; })();
   const doorM = lam('#d8d8d4'), knobM = lam('#c8a040'), chimM = wmat('#ffffff', brickT, 1/2);
+  // (the modelled details: overhanging roofs, gutters, shutters, railings, panelled doors)
+  const foundM = wmat('#a8a298', SURF.concrete.d, 0.5), gutterM = lam('#e4e4de'), capM2 = lam('#7a766e'), potM = lam('#a0503a');
+  const louvreT = ptex(64, 128, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); for (let y = 6; y < h - 4; y += 9) { c.fillStyle = 'rgba(0,0,0,0.38)'; c.fillRect(5, y, w - 10, 3); c.fillStyle = 'rgba(255,255,255,0.3)'; c.fillRect(5, y + 3, w - 10, 2); } c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 5; c.strokeRect(2, 2, w - 4, h - 4); });
+  const panelT = ptex(128, 256, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 6; for (const [x, y, ww, hh] of [[14, 14, 44, 100], [70, 14, 44, 100], [14, 136, 44, 106], [70, 136, 44, 106]]) { c.strokeRect(x, y, ww, hh); c.strokeStyle = 'rgba(255,255,255,0.5)'; c.strokeRect(x + 5, y + 5, ww - 10, hh - 10); c.strokeStyle = 'rgba(0,0,0,0.3)'; } });
+  const POT = new THREE.CylinderGeometry(0.1, 0.12, 0.4, 10), GUTTER = new THREE.CylinderGeometry(0.08, 0.08, 1, 10, 1, true, 0, Math.PI); GUTTER.rotateX(Math.PI/2);
+  const ROOF_SL = Math.atan2(2.8, 4.9), ROOF_L = Math.hypot(4.9, 2.8), ROOF_OV = 0.6;
+  const shade = (col, k) => '#' + new THREE.Color(col).multiplyScalar(k).getHexString();
   const house = (cx, cz, col, f) => {          // f: +1 = its front faces +z, -1 = faces -z
     const bx = (lx, y, lz, sx, sy, sz, m, solid = true) => K.box(cx + lx*f, y, cz + lz*f, sx, sy, sz, m, solid);
-    const sid = wmat(col, sidingT, 1/2.4), WH = 4.4, HW = 4.5;
+    const sid = wmat(col, sidingT, 1/2.4), WH = 4.4, HW = 4.5, shutM = wmat(shade(col, 0.45), louvreT, 1/1.4);
     bx(0, 0, 0, 9, WH, 9, sid);
     const roof = new THREE.Mesh(roofGeo, [sid, shingles]); roof.position.set(O.x + cx, O.y + WH, O.z + cz); K.g.add(roof); K.still.push(roof);
     for (let k = 0; k < 4; k++) { const hw = 4.9*(1 - (0.7*k + 0.35)/2.8); K.solid(cx, WH + 0.7*k, cz, 2*hw, 0.7, 9.8); }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(sx*HW, 0, sz*HW, 0.2, WH, 0.2, trimM, false);
     bx(0, WH - 0.12, HW + 0.02, 9.1, 0.14, 0.08, trimM, false);
     bx(2.5, WH, -2, 0.9, 3.4, 0.9, chimM);                                                                 // chimney
+    bx(2.5, WH + 3.4, -2, 1.12, 0.16, 1.12, capM2); for (const dx of [-0.18, 0.18]) K.put(POT, potM, cx + (2.5 + dx)*f, WH + 3.76, cz - 2*f);   // its crown and pots
+    bx(0, 0, 0, 9.3, 0.34, 9.3, foundM);                                                                   // the foundation
+    {
+      const c = Math.cos(ROOF_SL), sn = Math.sin(ROOF_SL), L = ROOF_L + ROOF_OV, RZ = 9.8 + 0.5;
+      for (const sd of [-1, 1]) {
+        const ex = sd*(4.9 + ROOF_OV*c), ey = WH - ROOF_OV*sn;                       // the eave, past the wall
+        const slab = K.put(UBOX, shingles, cx + (ex/2) + sd*sn*0.08, (ey + WH + 2.8)/2 + c*0.08, cz); slab.scale.set(L, 0.16, RZ); slab.rotation.z = -sd*ROOF_SL;
+        K.box(cx + ex + sd*0.03, ey - 0.24, cz, 0.06, 0.26, RZ, trimM, false);         // fascia board
+        const gt = K.put(GUTTER, gutterM, cx + ex + sd*0.13, ey - 0.12, cz); gt.scale.set(1, RZ, 1); gt.rotation.z = Math.PI;   // gutter
+        for (const gz of [-4.3, 4.3]) {                                                // downspouts at the corners
+          K.box(cx + sd*4.62, 0.3, cz + gz, 0.1, ey - 0.3 - 0.12, 0.1, gutterM);
+          K.box(cx + sd*(4.62 + (Math.abs(ex) - 4.62)/2 + 0.07), ey - 0.2, cz + gz, Math.abs(ex) - 4.62 + 0.2, 0.1, 0.1, gutterM, false);
+        }
+        for (const gzs of [-1, 1]) { const rb = K.put(UBOX, trimM, cx + ex/2 + sd*sn*0.02, (ey + WH + 2.8)/2 - c*0.06, cz + gzs*(RZ/2 + 0.02)); rb.scale.set(L, 0.28, 0.06); rb.rotation.z = -sd*ROOF_SL; }   // rake boards
+      }
+      K.box(cx, WH + 2.8 + 0.12, cz, 0.36, 0.14, RZ + 0.05, capM2, false);             // ridge cap
+    }
     // front: a door, a big window, a porch with a little roof on two posts
-    bx(-2, 0.35, HW + 0.03, 1.3, 2.35, 0.08, trimM, false); bx(-2, 0.35, HW + 0.07, 1.05, 2.2, 0.06, doorM, false); bx(-1.65, 1.35, HW + 0.12, 0.08, 0.08, 0.06, knobM, false);
+    bx(-2, 0.35, HW + 0.03, 1.3, 2.35, 0.08, trimM, false); bx(-2, 0.35, HW + 0.07, 1.05, 2.2, 0.06, wmat(shade(col, 0.55), panelT, 1, {}), false); bx(-2, 2.72, HW + 0.06, 1.7, 0.14, 0.16, trimM, false); bx(-2, 2.86, HW + 0.05, 1.5, 0.06, 0.12, trimM, false); bx(-1.65, 1.35, HW + 0.12, 0.08, 0.08, 0.06, knobM, false);
     const win = (lx, lz, side, y = 1.2, w = 1.3, h = 1.4, lit = R3() < 0.2) => {     // side: on the front (0) or the left/right walls (-1/+1)
       const o = 0.03, along = side === 0;
       const at = (d) => along ? [lx, lz + d] : [lx + side*d, lz];
@@ -6564,11 +6625,29 @@ function buildTV(K) {
       [a, b] = at(o + 0.03); bx(a, y, b, along ? w : 0.06, h, along ? 0.06 : w, lit ? glassLit : glassM, false);
       [a, b] = at(o + 0.06); bx(a, y, b, along ? 0.06 : 0.04, h, along ? 0.04 : 0.06, trimM, false); bx(a, y + h/2 - 0.03, b, along ? w : 0.04, 0.06, along ? 0.04 : w, trimM, false);
       [a, b] = at(o + 0.1); bx(a, y - 0.16, b, along ? w + 0.3 : 0.14, 0.08, along ? 0.14 : w + 0.3, trimM);   // sill
+      [a, b] = at(o + 0.05); bx(a, y + h + 0.12, b, along ? w + 0.45 : 0.16, 0.12, along ? 0.16 : w + 0.45, trimM, false);   // header
+      for (const sd of [-1, 1]) {                                                        // shutters
+        const off = w/2 + 0.32; [a, b] = at(o + 0.02);
+        bx(along ? a + sd*off : a, y - 0.05, along ? b : b + sd*off, along ? 0.42 : 0.05, h + 0.1, along ? 0.05 : 0.42, shutM, false);
+      }
     };
     win(1.9, HW, 0, 1.1, 2.0, 1.5); for (const s of [-1, 1]) { win(s*HW, -2, s); win(s*HW, 2, s); }
     bx(0, WH + 0.9, HW + 0.05, 1.0, 0.9, 0.08, trimM, false); bx(0, WH + 0.95, HW + 0.09, 0.8, 0.75, 0.04, glassM, false);   // attic window
     bx(-2, 0, HW + 0.9, 3.4, 0.35, 1.8, wmat('#a08060', SURF.wood.d, 0.6));              // porch
-    for (const px of [-3.5, -0.5]) bx(px, 0.35, HW + 1.65, 0.16, 2.6, 0.16, trimM);
+    for (const px of [-3.5, -0.5]) {
+      bx(px, 0.35, HW + 1.65, 0.16, 2.6, 0.16, trimM);
+      bx(px, 0.35, HW + 1.65, 0.26, 0.3, 0.26, trimM, false); bx(px, 2.7, HW + 1.65, 0.24, 0.12, 0.24, trimM, false);   // base and capital
+    }
+    bx(-2, 2.82, HW + 1.65, 3.4, 0.14, 0.2, trimM, false);                                 // header beam
+    const rail = (x0, z0, x1, z1) => {                                                      // a railing between two points (local coords)
+      const len = Math.hypot(x1 - x0, z1 - z0), alongX = Math.abs(z1 - z0) < 0.01, mx = (x0 + x1)/2, mz = (z0 + z1)/2;
+      bx(mx, 1.22, mz, alongX ? len : 0.08, 0.07, alongX ? 0.08 : len, trimM, false); bx(mx, 0.45, mz, alongX ? len : 0.07, 0.06, alongX ? 0.07 : len, trimM, false);
+      const n = Math.max(1, Math.round(len/0.15));
+      for (let i = 0; i < n; i++) { const t = (i + 0.5)/n; bx(x0 + (x1 - x0)*t, 0.51, z0 + (z1 - z0)*t, 0.045, 0.71, 0.045, trimM, false); }
+      K.solid(cx + mx*f, 0.35, cz + mz*f, alongX ? len : 0.1, 0.94, alongX ? 0.1 : len);
+    };
+    rail(-3.42, HW + 1.65, -2.75, HW + 1.65); rail(-1.25, HW + 1.65, -0.58, HW + 1.65);
+    rail(-3.6, HW + 0.12, -3.6, HW + 1.55); rail(-0.4, HW + 0.12, -0.4, HW + 1.55);
     bx(-2, 2.95, HW + 1.0, 3.8, 0.16, 2.1, sid); bx(-2, 3.11, HW + 1.0, 3.9, 0.05, 2.2, shingles, false);
     bx(-2, 0, HW + 2.1, 1.4, 0.18, 0.6, sidewalk);                                       // step
     // the front path, a white picket fence along the front with a gap for the path, a mailbox
@@ -6657,6 +6736,12 @@ function buildTV(K) {
   K.box(TX, 6, TZ, 4.5, 0.3, 4.5, towerTrim); K.box(TX, 13, TZ, 4.6, 3.2, 4.6, towerTrim);
   const troof = K.put(new THREE.ConeGeometry(3.6, 4.0, 4), lam('#3a4a8a'), TX, 18.2, TZ); troof.rotation.y = Math.PI/4;
   K.solid(TX, 16.2, TZ, 3.8, 1.2, 3.8); K.solid(TX, 17.4, TZ, 2.0, 1.2, 2.0);
+  // modelled: a stepped plinth, brick corner piers, cornices that stick out (you can stand on them), a finial on the spire
+  K.box(TX, 0, TZ, 6.4, 0.25, 6.4, towerTrim);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(TX + a*1.95, 1.2, TZ + b*1.95, 0.55, 11.8, 0.55, towerTrim);
+  for (const [y, s, t] of [[1.2, 5.0, 0.22], [12.75, 5.1, 0.25], [16.2, 5.0, 0.3]]) K.box(TX, y, TZ, s, t, s, towerTrim);
+  K.box(TX, 16.5, TZ, 4.7, 0.12, 4.7, lam('#f4ecd8'), false);
+  K.put(new THREE.CylinderGeometry(0.06, 0.06, 1.4, 8), lam('#c8a040'), TX, 20.6, TZ); K.put(new THREE.SphereGeometry(0.2, 12, 8), lam('#e8c050', '#3a2a00', 0.4), TX, 20.3, TZ);
   for (let y = 2.5; y < 12; y += 2.2) for (const [dx, dz, ry] of [[0, 2.02, 0], [0, -2.02, Math.PI], [2.02, 0, Math.PI/2], [-2.02, 0, -Math.PI/2]]) {   // little windows up the tower, with ledges to climb on
     K.box(TX + dx, y, TZ + dz, dz ? 0.7 : 0.08, 1.0, dz ? 0.08 : 0.7, glassM, false);
     K.box(TX + dx*1.05, y - 0.1, TZ + dz*1.05, dz ? 1.0 : 0.3, 0.12, dz ? 0.3 : 1.0, towerTrim);
@@ -6695,6 +6780,27 @@ function buildTV(K) {
   for (const z of [(MZa + MD - 1.6)/2 + 0.6, (MD + 1.6 + MZb)/2 - 0.6]) { K.box(MX1 + 0.16, 0.7, z, 0.04, 2.3, 5.5, glassM, false); K.sign('FRESH! FRESH! FRESH!', 4.0, 0.5, MX1 + 0.19, 2.5, z, Math.PI/2, { fg: '#ff4a3a', bg: '#fff4d0' }); }
   K.box(MX1 + 0.8, 3.0, MD, 1.4, 0.12, 3.6, wmat('#ffffff', ptex(64, 64, (c, w, h) => { for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#ffffff' : '#e83a3a'; c.fillRect(i*16, 0, 16, h); } }), 2));
   K.box(MX1 + 0.2, MH, MD, 0.3, 1.5, 14, lam('#2a6ad0'));
+  // modelled: a parapet with a cornice all round, pilasters, a plinth, striped awnings over the windows, kit on the roof
+  {
+    const corM = lam('#fff8ec'), plM = wmat('#e4d6b4', SURF.plaster.d, 0.5), baseM = wmat('#8a8478', SURF.concrete.d, 0.5);
+    const LX = MX1 - MX0, LZ = MZb - MZa, CXm = (MX0 + MX1)/2, CZm = (MZa + MZb)/2;
+    for (const z of [MZa, MZb]) { K.box(CXm, MH + 0.3, z, LX + 0.3, 0.8, 0.3, martM); K.box(CXm, MH - 0.2, z + Math.sign(z - CZm)*0.15, LX + 0.9, 0.3, 0.6, corM); K.box(CXm, MH + 1.1, z, LX + 0.5, 0.12, 0.45, corM); K.box(CXm, 0, z + Math.sign(z - CZm)*0.15, LX + 0.6, 0.4, 0.3, baseM); }
+    K.box(MX1, MH + 0.3, CZm, 0.3, 0.8, LZ + 0.3, martM); K.box(MX1 + 0.15, MH - 0.2, CZm, 0.6, 0.3, LZ + 0.9, corM);
+    K.box(MX0, MH + 0.3, CZm, 0.3, 0.8, LZ + 0.3, martM); K.box(MX0 - 0.15, MH - 0.2, CZm, 0.6, 0.3, LZ + 0.9, corM); K.box(MX0, MH + 1.1, CZm, 0.45, 0.12, LZ + 0.5, corM); K.box(MX0 - 0.15, 0, CZm, 0.3, 0.4, LZ + 0.6, baseM);
+    for (const [a, b] of [[MZa, MD - 1.6], [MD + 1.6, MZb]]) K.box(MX1 + 0.15, 0, (a + b)/2, 0.3, 0.4, b - a - 0.2, baseM);
+    for (const z of [MZa + 0.3, MD - 1.95, MD + 1.95, MZb - 0.3]) K.box(MX1 + 0.12, 0, z, 0.3, MH - 0.2, 0.55, plM);              // front pilasters
+    for (const x of [-45, -40, -35]) for (const z of [MZa - 0.12, MZb + 0.12]) K.box(x, 0, z, 0.55, MH - 0.2, 0.3, plM);          // side pilasters
+    for (const z of [-25, -19, -13]) K.box(MX0 - 0.12, 0, z, 0.3, MH - 0.2, 0.55, plM);
+    const awnT = ptex(64, 64, (c, w, h) => { for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#ffffff' : '#2a8a4a'; c.fillRect(i*16, 0, 16, h); } }), awnM = wmat('#ffffff', awnT, 2), valM = lam('#2a8a4a');
+    for (const z of [(MZa + MD - 1.6)/2 + 0.6, (MD + 1.6 + MZb)/2 - 0.6]) {
+      const aw = K.put(UBOX, awnM, MX1 + 0.75, 3.55, z); aw.scale.set(1.5, 0.06, 6.0); aw.rotation.z = -0.38;
+      K.box(MX1 + 1.45, 3.05, z, 0.04, 0.28, 6.0, valM, false);
+      K.solid(MX1 + 0.75, 3.3, z, 1.4, 0.4, 6.0);
+    }
+    const acM = shiny('#b8bcc0', '#ffffff', 40), grilleM = lam('#3a3c40');
+    for (const [x, z] of [[-45, -24], [-37, -14]]) { K.box(x, MH + 0.3, z, 2.2, 1.2, 1.6, acM); K.box(x + 1.11, MH + 0.45, z, 0.02, 0.9, 1.3, grilleM, false); K.put(new THREE.CylinderGeometry(0.35, 0.35, 0.1, 16), grilleM, x, MH + 1.52, z); }
+    for (const [x, z] of [[-41, -27], [-33, -11.5]]) { K.put(new THREE.CylinderGeometry(0.15, 0.15, 1.2, 10), acM, x, MH + 0.9, z); K.put(new THREE.ConeGeometry(0.28, 0.25, 10), acM, x, MH + 1.6, z); K.solid(x, MH + 0.3, z, 0.3, 1.3, 0.3); }
+  }
   K.sign('SUNNY MART', 12, 1.3, MX1 + 0.36, MH + 0.75, MD, Math.PI/2, { rainbow: true, bg: '#fff8e0', border: '#2a6ad0', stroke: '#1a1a40', size: 0.75 });
   K.box((MX0 + MX1)/2, 0.04, (MZa + MZb)/2, MX1 - MX0 - 0.3, 0.02, MZb - MZa - 0.3, wmat('#ffffff', ptex(256, 256, (c, w, h) => { for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { c.fillStyle = (x + y) % 2 ? '#e8e4d8' : '#b8b0a0'; c.fillRect(x*64, y*64, 64, 64); } speck(c, w, h, 6000, 0.1, 2); c.strokeStyle = 'rgba(0,0,0,0.15)'; for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i*64, 0); c.lineTo(i*64, h); c.moveTo(0, i*64); c.lineTo(w, i*64); c.stroke(); } }), 1/1.2), false);
   const prod = ['#e84a3a', '#f0c020', '#3ab84a', '#3a8ae8', '#e87ad0', '#f08a2a', '#f4f0e0'].map(c => lam(c)), shelfM = lam('#e8e8ec');
