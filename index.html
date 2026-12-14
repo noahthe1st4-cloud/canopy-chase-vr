@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b55';   // bump on every upload: players on older copies get updated
+const BUILD = 'b56';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -117,7 +117,7 @@ let splashStatus = 'Loading…';
 const setStatus = t => { splashStatus = t; };   // shown on the computer screen once in game
 
 // ---------- renderer / scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });   // (the mirror needs the stencil)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
@@ -597,37 +597,10 @@ function placeProps(name, spots, after) {
   const PI = Math.PI;
   // benches: two old wooden benches on each of the bench boxes
   placeProps('painted_wooden_bench', benchBoxes.flatMap((b, i) => [-0.56, 0.56].map(dx => [b.c[0] + dx, b.min.y, b.c[2], i % 2 ? PI : 0, 0.95, 1, 1.15])), () => benchBoxes.forEach(hideBox));
-  // a cash register on every shop counter, and on the old counter in the safe store
-  // (at the end of the counter: the middle is where the stealable loot turns up, and the coins sit 0.8 m either side)
-  placeProps('cashregister_01', [...counterSpots.map(([x, z, side]) => [x + side*1.2 - 0.07, 1, z, side > 0 ? PI : 0]), [3.1, 1, -24.3, PI]]);
   // pulled-down roller shutters over some of the closed shops (in place of the old flat grilles)
   for (const S of shutterSpots) propBox(S.cx, S.y, S.z - S.side*0.15, 5.6, 3.2, 0.3);
   // (the model is two doors, one plain and one covered in graffiti: each shop gets one of them, stretched across its front)
   placeProps('rollershutter_door', shutterSpots.map((S, i) => [S.cx, S.y, S.z, S.ry, 5.6/1.08, 3.2/2.4, 1, 0, i % 3 === 1 ? 1 : 0]), () => shutterSpots.forEach(S => S.g.visible = false));
-  // pairs of old metal bins against the walls between shops
-  const BINS = [[12.5, 1], [-12.5, -1], [-21.5, 1], [21.5, -1]];
-  for (const [x, sd] of BINS) propBox(x, 0, sd*(MZ - 0.33), 1.9, 0.9, 0.58);
-  placeProps('metal_trash_can', BINS.map(([x, sd]) => [x + sd*0.1, 0, sd*(MZ - 0.33), sd > 0 ? PI : 0]));
-  // rubbish bags spilling around them, and a couple left lying elsewhere
-  placeProps('trashbag', [[13.9, 0, MZ - 0.45, 0.6], [11.3, 0, MZ - 0.5, 2.1], [-13.8, 0, -MZ + 0.5, 1.2], [-20.2, 0, MZ - 0.42, 4], [-29.6, 0, 9, 2.6], [7.2, 0, -MZ + 0.45, 5.1]]);
-  // yellow wet-floor signs that nobody ever came back for
-  placeProps('wetfloorsign_01', [[2, 0, 8, 0.4], [-10.5, 0, -2.6, 1.2], [18, 0, 2.5, 2.5], [-22, 0, -14.5, 0.7], [4, UP, 19.6, 1.9]]);
-  // fire extinguishers: outside the safe store, inside it, and at the foot of a column
-  placeProps('korean_fire_extinguisher_01', [[-2.8, 0, -MZ + 0.22, 0], [4.65, 0, -22.95, PI], [6, 0, -16.64, 0]]);
-  // old clocks on the end walls, and one in the safe store
-  placeProps('wall_clock', [[-MX + 0.01, 3.2, -8, PI/2, 2], [MX - 0.01, 3.2, 8, -PI/2, 2], [2.4, 3.3, -29.99, 0, 1.5]]);
-  // a little food court at the east end: two tables, plastic chairs, one knocked over
-  propBox(27, 0, 11, 0.8, 0.86, 1.86); propBox(29.8, 0, 14.2, 1.86, 0.86, 0.8);
-  placeProps('outdoor_table_chair_set_01', [[27, 0, 11, 0], [29.8, 0, 14.2, PI/2]]);
-  placeProps('plastic_monobloc_chair_01', [[25.9, 0, 10.4, 1.4], [28.2, 0, 12.3, -2.3], [28.5, 0, 15.4, 0.9], [30.5, 0.33, 11.2, 0.6, 1, 1, 1, -PI/2]]);
-  // stacks of crates in the corners and in the secret rooms
-  for (const [x, z] of [[-30.6, -20.9], [30.6, 20.9]]) propBox(x, 0, z, 1.2, 0.72, 0.56);
-  propBox(-29.3, 0, -21.2, 0.55, 0.25, 0.45); propBox(29.3, 0, 21.2, 0.55, 0.5, 0.45); propBox(-35.6, UP, 17.1, 1.2, 0.47, 0.56);
-  placeProps('wooden_crate_02', [[-30.6, 0, -20.9, PI/2], [30.6, 0, 20.9, -PI/2], [-35.6, UP, 17.1, PI/2]]);
-  placeProps('plastic_crate_02', [[-30.8, 0.46, -20.9, 0.2], [-29.3, 0, -21.2, -0.15], [30.5, 0.46, 20.85, 1.3], [29.3, 0, 21.2, 0.1], [29.3, 0.25, 21.2, 0.5]]);
-  // rusty metal shelving units in the back room and the nest
-  for (const [x, z] of [[-25.9, MZ + SD + 4.15], [-24.4, MZ + SD + 4.15], [35, 2.65]]) propBox(x, 0, z, 0.94, 1.9, 0.62);
-  placeProps('worn_metal_rack', [[-25.9, 0, MZ + SD + 4.15, PI], [-24.4, 0, MZ + SD + 4.15, PI], [35, 0, 2.65, PI]]);
   // hanging metal lamps: over the two flickering lights (on long cables), in the safe store, and in four of the shops
   const LAMPS = [[-18, 5.5, -6, TOP], [17, 5.5, 9, TOP], [0, 4.5, -26.2], [-6, 4.5, -26.2], [6, 4.5, -26.2], ...[[-8, 1], [8, 1], [-17, -1], [17, -1]].map(([x, sd]) => [x, 4.2, sd*(MZ + 0.5 + SD/2)])];
   placeProps('hanging_industrial_lamp', LAMPS.map(([x, y, z]) => [x, y, z, 0.4]));
@@ -947,14 +920,14 @@ const FIST_GEO = new THREE.IcosahedronGeometry(0.06, 0).scale(1, 0.85, 1.2);
 // monster claws: dark spikes sticking out of the fist all round, hidden until you're a monster
 const CLAW_GEO = new THREE.ConeGeometry(0.014, 0.075, 5).translate(0, 0.07, 0);
 const CLAW_MAT = new THREE.MeshLambertMaterial({ color: '#1a0c0c', emissive: '#5a0000', emissiveIntensity: 0.6, flatShading: true });
-// Hands: each one a single smooth model, palm, four fingers and a thumb in one seamless skin, built once when the game
+// Hands: each one a single smooth model, a chunky palm, two fat fingers and a thumb in one seamless skin, built once when the game
 // starts by melting rounded shapes together, with bones inside so the fingers curl with grip and trigger.
 // Built in the controller's grip pose: palm facing in (toward the other hand), fingers pointing ahead, thumb up.
 // side: -1 left hand, 1 right. Grip curls the middle, ring and little fingers and the thumb; trigger curls the index finger.
 const WRIST_AT = new V3(0, 0.056, 0.004);   // where the forearm joins, on the opposite side of the palm from the fingers
 const HAND_KN = -0.044;   // the knuckles
-// fingers: z, thickness, length of each of the two segments (index, middle, ring, little)
-const HAND_F = [[-0.0295, 0.0116, 0.045, 0.037], [-0.006, 0.0122, 0.049, 0.041], [0.0175, 0.0116, 0.046, 0.038], [0.0385, 0.0102, 0.036, 0.031]];
+// fingers: z, thickness, length of each of the two segments. Three digits in all, cartoon style: two big fingers and the thumb
+const HAND_F = [[-0.0155, 0.0185, 0.043, 0.035], [0.0225, 0.0185, 0.041, 0.033]], NF = HAND_F.length, NP = 3 + 2*NF;
 // in the right hand's frame (the left is its mirror): fingers point -Y, the palm faces -X, thumb and index finger on the -Z side
 const HAND_J = HAND_F.map(([z, r, a, b]) => [new V3(0.001, HAND_KN, z), new V3(-0.004, HAND_KN - a, z), new V3(-0.009, HAND_KN - a - b, z)]);
 const HAND_TH = [new V3(-0.006, 0.014, -0.03), new V3(-0.019, -0.006, -0.056), new V3(-0.026, -0.03, -0.069)];
@@ -965,22 +938,22 @@ function segD(px, py, pz, A, B, r) {
   const dx = ax - bx*t, dy = ay - by*t, dz = az - bz*t; return Math.sqrt(dx*dx + dy*dy + dz*dz) - r;
 }
 function palmD(px, py, pz) {
-  const qx = Math.abs(px - 0.002) - 0.010, qy = Math.abs(py + 0.006) - 0.031, qz = Math.abs(pz - 0.004) - (0.036 - Math.max(0, py + 0.005)*0.3);   // (narrower toward the wrist)
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - 0.011;
+  const qx = Math.abs(px - 0.002) - 0.012, qy = Math.abs(py + 0.006) - 0.031, qz = Math.abs(pz - 0.004) - (0.036 - Math.max(0, py + 0.005)*0.3);   // (narrower toward the wrist)
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - 0.012;
 }
-// how far a point is from each part. Part i is moved by bone i: 0 the palm, 1+2f and 2+2f finger f's two segments, 9 and 10 the thumb
+// how far a point is from each part. Part i is moved by bone i: 0 the palm, 1+2f and 2+2f finger f's two segments, the last two the thumb
 function handParts(px, py, pz, out) {
   out[0] = Math.min(palmD(px, py, pz), segD(px, py, pz, HWR_A, HWR_B, 0.021));
-  for (let f = 0; f < 4; f++) { const J = HAND_J[f], r = HAND_F[f][1]; out[1 + 2*f] = segD(px, py, pz, J[0], J[1], r); out[2 + 2*f] = segD(px, py, pz, J[1], J[2], r*0.94); }
-  out[9] = segD(px, py, pz, HAND_TH[0], HAND_TH[1], 0.0138); out[10] = segD(px, py, pz, HAND_TH[1], HAND_TH[2], 0.0118);
+  for (let f = 0; f < NF; f++) { const J = HAND_J[f], r = HAND_F[f][1]; out[1 + 2*f] = segD(px, py, pz, J[0], J[1], r); out[2 + 2*f] = segD(px, py, pz, J[1], J[2], r*0.94); }
+  out[NP - 2] = segD(px, py, pz, HAND_TH[0], HAND_TH[1], 0.0165); out[NP - 1] = segD(px, py, pz, HAND_TH[1], HAND_TH[2], 0.0145);
   return out;
 }
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0)/k; return Math.min(a, b) - h*h*k*0.25; };
-const hpTmp = new Float32Array(11);
+const hpTmp = new Float32Array(NP);
 function handSDF(x, y, z) {
   const d = handParts(x, y, z, hpTmp);
-  let fing = Infinity; for (let i = 1; i <= 8; i++) fing = Math.min(fing, d[i]);
-  return smin(smin(d[0], Math.min(d[9], d[10]), 0.014), fing, 0.009);   // the thumb and fingers grow smoothly out of the palm
+  let fing = Infinity; for (let i = 1; i <= 2*NF; i++) fing = Math.min(fing, d[i]);
+  return smin(smin(d[0], Math.min(d[NP - 2], d[NP - 1]), 0.015), fing, 0.011);   // the thumb and fingers grow smoothly out of the palm
 }
 // the surface where f = 0, as triangles (marching tetrahedra over a grid)
 function polygonize(f, x0, y0, z0, x1, y1, z1, cell) {
@@ -1036,13 +1009,13 @@ function handGeo(side, fine) {
   const pos = new Float32Array(map.size*3);
   for (let i = 0; i < map.size; i++) { const k = sum[i*4 + 3]; pos[i*3] = sum[i*4]/k*side; pos[i*3 + 1] = sum[i*4 + 1]/k; pos[i*3 + 2] = sum[i*4 + 2]/k; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const n = g.attributes.position.count, P = g.attributes.position, N = g.attributes.normal, d = new Float32Array(11);
+  const n = g.attributes.position.count, P = g.attributes.position, N = g.attributes.normal, d = new Float32Array(NP);
   const si = new Uint16Array(n*4), sw = new Float32Array(n*4), col = new Float32Array(n*3);
   const fur = new THREE.Color('#1c1b1d'), skin = new THREE.Color('#4a3c40'), c = new THREE.Color();
   for (let v = 0; v < n; v++) {
     // each point follows the bones of the parts it's nearest, blended where they meet
     handParts(P.getX(v)*side, P.getY(v), P.getZ(v), d);
-    let mn = Infinity; for (let i = 0; i < 11; i++) mn = Math.min(mn, d[i]);
+    let mn = Infinity; for (let i = 0; i < NP; i++) mn = Math.min(mn, d[i]);
     const w = Array.from(d, (x, i) => [Math.exp(-(x - mn)/0.0035), i]).sort((a, b) => b[0] - a[0]).slice(0, 4), sum = w.reduce((t, a) => t + a[0], 0);
     w.forEach(([ww, i], k) => { si[v*4 + k] = i; sw[v*4 + k] = ww/sum; });
     // a leathery bare palm and finger pads, fur on the back of the hand
@@ -1055,7 +1028,7 @@ function handGeo(side, fine) {
 }
 function makeHand(color, side = 1, fine = false) {
   const at = v => new V3(v.x*side, v.y, v.z), root = new THREE.Bone(), bones = [root];
-  for (let f = 0; f < 4; f++) { const J = HAND_J[f], a = new THREE.Bone(), b = new THREE.Bone(); a.position.copy(at(J[0])); b.position.copy(at(J[1])).sub(at(J[0])); root.add(a); a.add(b); bones.push(a, b); }
+  for (let f = 0; f < NF; f++) { const J = HAND_J[f], a = new THREE.Bone(), b = new THREE.Bone(); a.position.copy(at(J[0])); b.position.copy(at(J[1])).sub(at(J[0])); root.add(a); a.add(b); bones.push(a, b); }
   const t1 = new THREE.Bone(), t2 = new THREE.Bone(); t1.position.copy(at(HAND_TH[0])); t2.position.copy(at(HAND_TH[1])).sub(at(HAND_TH[0])); root.add(t1); t1.add(t2); bones.push(t1, t2);
   const m = new THREE.SkinnedMesh(handGeo(side, fine), new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true, emissive: color, emissiveIntensity: 0.3 }));
   m.add(root); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(bones)); m.frustumCulled = false;
@@ -1071,8 +1044,8 @@ function setHandCurl(m, g, t) {
   const u = m.userData, B = u.bones; if (!B) return;
   u.cg = g; u.ct = t; const s = u.side;
   B[1].rotation.z = -s*t*1.1; B[2].rotation.z = -s*t*1.3;
-  for (let f = 1; f < 4; f++) { B[1 + 2*f].rotation.z = -s*g*(1.1 + f*0.06); B[2 + 2*f].rotation.z = -s*g*1.35; }
-  B[9].rotation.y = s*g*0.5; B[10].rotation.y = s*g*0.7;
+  for (let f = 1; f < NF; f++) { B[1 + 2*f].rotation.z = -s*g*1.15; B[2 + 2*f].rotation.z = -s*g*1.35; }
+  B[NP - 2].rotation.y = s*g*0.5; B[NP - 1].rotation.y = s*g*0.7;
 }
 // where a hand's wrist is in the world, for the forearm to end at
 function wristOf(m, out) { m.updateMatrixWorld(); return m.localToWorld(out.copy(WRIST_AT)); }
@@ -1311,8 +1284,8 @@ function moveBody(mv) {
   for (let k = 0; k < n; k++) { rig.position.add(svB); rig.updateMatrixWorld(true); pushHead(); pushBody(); }
 }
 // Your body: a ball under your head (your chest and belly) that walls, furniture and the floor stop too
-const BODY_R = 0.2, BODY_DROP = 0.45, bodyP = new V3(), bodyQ = new V3();
-let grounded = false;   // the head or body is resting on something (this frame)
+const BODY_R = 0.13, BODY_DROP = 0.4, bodyP = new V3(), bodyQ = new V3();
+let grounded = false, noHandT = 0;   // the head or body is resting on something (this frame)
 function pushBody() {
   headWorld(bodyP); bodyP.y -= BODY_DROP; bodyQ.copy(bodyP);
   const n = resolve(bodyQ, BODY_R);
@@ -1487,7 +1460,8 @@ function stepVR(dt) {
     }
   }
   // lying on the floor with no hand down: you don't slide along it, you stop
-  if (grounded && !col[0] && !col[1]) { const f = Math.exp(-14*dt); vel.x *= f; vel.z *= f; if (vel.x*vel.x + vel.z*vel.z < 0.0004) vel.x = vel.z = 0; }
+  noHandT = col[0] || col[1] ? 0 : noHandT + dt;   // (so it never brakes you between the pushes of a run)
+  if (grounded && noHandT > 0.4) { const f = Math.exp(-14*dt); vel.x *= f; vel.z *= f; if (vel.x*vel.x + vel.z*vel.z < 0.0004) vel.x = vel.z = 0; }
 
   // unstick a hand that ended up far from where it's held, if nothing is between it and the head
   hands.forEach((h, i) => {
@@ -1557,11 +1531,15 @@ function addPeer(id) {
   peers.set(id, p);
   return p;
 }
-function setProfile(p, name, color, hat, level) {
+function setProfile(p, name, color, hat, level, face, look) {
   level = Math.max(1, Math.min(100, Math.floor(+level || 1)));
   name = String(name || 'Player').slice(0, 12); color = /^#[0-9a-f]{6}$/i.test(color) ? color : '#888888';
-  hat = COSMETICS[+hat] ? +hat : 0;
+  hat = COSMETICS[+hat] ? +hat : 0; face = COSMETICS[+face] ? +face : 0;
+  if (slotOf(hat) === 'f') { if (!face) face = hat; hat = 0; }
+  if (slotOf(face) !== 'f') face = 0;
+  p.lookOff = (+look || 0) & 15;
   if (p.hat !== hat) { p.hat = hat; wearCosmetic(p.avatar, hat); if (p.avatar.userData.cos && p.avatar.userData.isMon) p.avatar.userData.cos.visible = false; }
+  if ((p.face || 0) !== face) { p.face = face; wearCosmetic(p.avatar, face, 'f'); if (p.avatar.userData.cosF && p.avatar.userData.isMon) p.avatar.userData.cosF.visible = false; }
   if (p.name === name && p.color === color && p.level === level) return;
   p.name = name; p.color = color; p.level = level;
   p.avatar.userData.tint(color);
@@ -1576,7 +1554,7 @@ function removePeer(id) {
   p.arms.forEach(a => scene.remove(a.upper, a.fore));
   detachVoice(p);
   peers.delete(id);
-  if (p.ham) scene.remove(p.ham);
+  if (p.hams) for (const k in p.hams) scene.remove(p.hams[k]);
   if (CALL.peer === id && (CALL.st === 'in' || CALL.st === 'out')) callReset((p.name || 'They') + ' left the room.');
   if (CALL.add?.id === id) CALL.add = null;
   if (CALL.st === 'on' && CALL.mem.delete(id)) { if (!CALL.mem.size) callReset('Everyone else left the call.'); else drawWrist(); }
@@ -1642,10 +1620,14 @@ function roar() {
 function thud() { if (ac) tone('sine', 90, 35, ac.currentTime, 0.25, 0.35); }
 // ---------- cosmetics: bought with coins in the ACCESSORIES store, saved on this headset ----------
 const COSMETICS = [null,
-  { n: 'BEANIE', c: 40 }, { n: 'PARTY HAT', c: 60 }, { n: 'FLOWER', c: 75 }, { n: 'TOP HAT', c: 120 }, { n: 'SHADES', c: 120 },
+  { n: 'BEANIE', c: 40 }, { n: 'PARTY HAT', c: 60 }, { n: 'FLOWER', c: 75 }, { n: 'TOP HAT', c: 120 }, { n: 'SHADES', c: 120, s: 'f' },
   { n: 'HORNS', c: 160 }, { n: 'CANDLE', c: 200 }, { n: 'HALO', c: 260 }, { n: 'CROWN', c: 450 },
   { n: 'VOID HALO', c: 500, lv: 50 }, { n: 'ORBIT EYES', c: 500, lv: 50 }, { n: 'GLITCH CROWN', c: 650, lv: 50 },   // these three: ANOMALY stage only
-  { n: 'SOLDIER HELMET', c: 220 }];
+  { n: 'SOLDIER HELMET', c: 220 },
+  // the funny ones, sold in the wardrobe in the safe store
+  { n: 'PROPELLER CAP', c: 80 }, { n: 'CHICKEN', c: 150 }, { n: 'TRAFFIC CONE', c: 70 }, { n: 'RUBBER DUCK', c: 90 }, { n: 'PLUNGER', c: 110 },
+  { n: 'CLOWN NOSE', c: 30, s: 'f' }, { n: 'MUSTACHE', c: 50, s: 'f' }, { n: 'GOOGLY EYES', c: 60, s: 'f' }, { n: 'NERD GLASSES', c: 70, s: 'f' }, { n: 'PIZZA SLICE', c: 80, s: 'f' }];
+const slotOf = i => COSMETICS[i]?.s || 'h';   // h: on your head, f: on your face. You can wear one of each
 let EYE_TEX = null, CAMO_TEX = null;
 // The gorilla head, measured: crown peaks at y 0.22 (z 0), the dome is about 0.18 high at its sides (x ±0.08),
 // it's about 0.20 wide at y 0.12, the brow juts forward to z -0.128 at y 0.08 and the eyes sit just under it.
@@ -1843,6 +1825,91 @@ function makeCosmetic(i) {
       add(new THREE.BoxGeometry(0.012, 0.014, 0.02), shiny('#9a9a8a', '#ffffff', 80), s*0.133, -0.1, 0.01, 0, 0, 0, hm);
     }
   }
+  else if (i === 14) {    // PROPELLER CAP: four bright panels, a little brim, and a propeller that never stops
+    const c = sub(0, 0.118, 0.012, -0.18);
+    ['#e8302a', '#ffd02a', '#2a6ae8', '#30b050'].forEach((col, k) => add(new THREE.SphereGeometry(0.112, 10, 8, k*Math.PI/2, Math.PI/2, 0, Math.PI/2), lam(col), 0, 0, 0, 0, 0, 0, c).scale.set(1, 0.9, 1.08));
+    add(new THREE.CylinderGeometry(0.1, 0.1, 0.006, 16, 1, false, Math.PI/2, Math.PI), lam('#e8302a'), 0, 0.004, -0.08, 0, 0, 0, c);
+    add(new THREE.CylinderGeometry(0.005, 0.005, 0.04, 6), lam('#222222'), 0, 0.115, 0, 0, 0, 0, c);
+    const prop = sub(0, 0.137, 0); c.add(prop);
+    add(new THREE.SphereGeometry(0.012, 8, 6), lam('#ffd02a'), 0, 0, 0, 0, 0, 0, prop);
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.085, 0.004, 0.026), lam(s > 0 ? '#2a6ae8' : '#e8302a'), s*0.05, 0, 0, s*0.25, 0, 0, prop);
+    g.userData.anim = t => { prop.rotation.y = t*16; };
+  } else if (i === 15) {  // CHICKEN: a whole chicken sitting on your head, pecking now and then
+    const ch = sub(0, 0.2, 0.02), white = lam('#f4f0e6'), red = lam('#d8202a', '#400008', 0.4);
+    add(new THREE.SphereGeometry(0.07, 14, 10), white, 0, 0.04, 0.01, 0, 0, 0, ch).scale.set(0.9, 0.75, 1.2);
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.04, 10, 8), lam('#e8e0d0'), s*0.058, 0.045, 0.02, 0, 0, 0, ch).scale.set(0.35, 0.7, 1.1);
+    for (let k = 0; k < 3; k++) add(new THREE.SphereGeometry(0.03, 8, 6), white, (k - 1)*0.02, 0.08, 0.09, -0.6, 0, (k - 1)*0.3, ch).scale.set(0.4, 1, 0.5);
+    const hd = sub(0, 0.1, -0.06); ch.add(hd);
+    add(new THREE.SphereGeometry(0.035, 12, 8), white, 0, 0, 0, 0, 0, 0, hd);
+    add(new THREE.ConeGeometry(0.012, 0.03, 6), lam('#ff9a1a'), 0, -0.005, -0.04, -Math.PI/2, 0, 0, hd);
+    for (let k = 0; k < 3; k++) add(new THREE.SphereGeometry(0.01, 6, 5), red, 0, 0.035 + (k === 1 ? 0.006 : 0), -0.012 + k*0.012, 0, 0, 0, hd);
+    add(new THREE.SphereGeometry(0.008, 6, 5), red, 0, -0.022, -0.03, 0, 0, 0, hd).scale.set(1, 1.6, 1);
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.006, 6, 5), lam('#111111'), s*0.025, 0.01, -0.024, 0, 0, 0, hd);
+    const ph = Math.random()*9;
+    g.userData.anim = t => { const p = Math.pow(Math.max(0, Math.sin(t*2.3 + ph)), 8); hd.rotation.x = -p*0.9; hd.position.z = -0.06 - p*0.015; };
+  } else if (i === 16) {  // TRAFFIC CONE, worn at a jaunty angle
+    const c = sub(0.01, 0.19, 0.01, 0, 0, -0.12), or = lam('#ff6a10', '#401400', 0.4), wh = lam('#f4f4f4', '#303030', 0.3);
+    add(new THREE.BoxGeometry(0.2, 0.018, 0.2), or, 0, 0.009, 0, 0, 0, 0, c);
+    add(new THREE.CylinderGeometry(0.012, 0.075, 0.26, 20), or, 0, 0.14, 0, 0, 0, 0, c);
+    add(new THREE.CylinderGeometry(0.0324, 0.0421, 0.04, 20, 1, true), wh, 0, 0.17, 0, 0, 0, 0, c);
+    add(new THREE.CylinderGeometry(0.0518, 0.059, 0.03, 20, 1, true), wh, 0, 0.095, 0, 0, 0, 0, c);
+  } else if (i === 17) {  // RUBBER DUCK, bobbing about
+    const d = sub(0, 0.215, 0.01), y = shiny('#ffd21a', '#ffffff', 60, '#3a2a00');
+    add(new THREE.SphereGeometry(0.065, 16, 12), y, 0, 0.045, 0.01, 0, 0, 0, d).scale.set(1, 0.75, 1.25);
+    add(new THREE.SphereGeometry(0.042, 14, 10), y, 0, 0.11, -0.04, 0, 0, 0, d);
+    add(new THREE.SphereGeometry(0.022, 10, 8), shiny('#ff7a10', '#ffffff', 60), 0, 0.1, -0.08, 0, 0, 0, d).scale.set(1.2, 0.45, 1.3);
+    for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.008, 8, 6), lam('#111111'), s*0.025, 0.125, -0.07, 0, 0, 0, d);
+    add(new THREE.ConeGeometry(0.02, 0.04, 8), y, 0, 0.07, 0.09, 0.9, 0, 0, d);
+    const ph = Math.random()*9;
+    g.userData.anim = t => { d.rotation.z = Math.sin(t*2 + ph)*0.15; d.rotation.x = Math.sin(t*1.3 + ph)*0.08; };
+  } else if (i === 18) {  // PLUNGER, stuck fast to the top of your head
+    const p = sub(-0.02, 0.2, 0, 0.2, 0, 0.3);
+    add(new THREE.SphereGeometry(0.065, 16, 8, 0, Math.PI*2, 0, Math.PI/2), lam('#b81a1a', '#300000', 0.3), 0, 0, 0, 0, 0, 0, p).scale.set(1, 0.7, 1);
+    add(new THREE.TorusGeometry(0.064, 0.006, 6, 20), lam('#8a1010'), 0, 0.001, 0, Math.PI/2, 0, 0, p);
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 10), lam('#b07a3a'), 0, 0.2, 0, 0, 0, 0, p);
+    add(new THREE.SphereGeometry(0.014, 8, 6), lam('#8a5a2a'), 0, 0.36, 0, 0, 0, 0, p);
+    const ph = Math.random()*9;
+    g.userData.anim = t => { p.rotation.z = 0.3 + Math.sin(t*3 + ph)*0.08; };
+  } else if (i === 19) {  // CLOWN NOSE: it squishes every so often
+    const n = add(new THREE.SphereGeometry(0.03, 16, 12), shiny('#e81a1a', '#ffffff', 110, '#300000'), 0, 0.025, -0.148);
+    const ph = Math.random()*9;
+    g.userData.anim = t => { const s = 1 + Math.pow(Math.max(0, Math.sin(t*1.7 + ph)), 20)*0.35; n.scale.set(s, 1/s, s); };
+  } else if (i === 20) {  // a big curly MUSTACHE
+    for (const s of [-1, 1]) add(taperTube([new V3(0, 0.005, -0.152), new V3(s*0.035, -0.006, -0.15), new V3(s*0.065, 0, -0.14), new V3(s*0.078, 0.02, -0.13), new V3(s*0.07, 0.032, -0.128)], 0.014, 0.003, 16, 8), lam('#2a1a10'));
+  } else if (i === 21) {  // GOOGLY EYES: the pupils rattle around
+    const ee = []; let last = 0;
+    for (const s of [-1, 1]) {
+      const e = sub(s*0.043, 0.063, -0.142);
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 20), shiny('#ffffff', '#ffffff', 80), 0, 0, 0, Math.PI/2, 0, 0, e);
+      add(new THREE.TorusGeometry(0.03, 0.003, 6, 24), lam('#cccccc'), 0, 0, -0.004, 0, 0, 0, e);
+      ee.push({ pu: add(new THREE.CylinderGeometry(0.014, 0.014, 0.004, 14), lam('#080808'), 0, -0.012, -0.007, Math.PI/2, 0, 0, e), x: 0, y: -0.012, vx: 0, vy: 0 });
+    }
+    g.userData.anim = t => {
+      const dt = Math.min(0.05, last ? t - last : 0); last = t;
+      for (const E of ee) {
+        if (Math.random() < 0.03) { E.vx += (Math.random() - 0.5)*0.6; E.vy += Math.random()*0.5; }
+        E.vy -= 0.9*dt; E.x += E.vx*dt; E.y += E.vy*dt;
+        const r = Math.hypot(E.x, E.y); if (r > 0.014) { E.x *= 0.014/r; E.y *= 0.014/r; E.vx *= -0.4; E.vy *= -0.4; }
+        E.pu.position.set(E.x, E.y, -0.007);
+      }
+    };
+  } else if (i === 22) {  // NERD GLASSES, taped in the middle
+    const s0 = sub(0, 0.062, -0.14), fr = shiny('#111111', '#666666', 60);
+    for (const s of [-1, 1]) {
+      add(new THREE.TorusGeometry(0.03, 0.0065, 8, 24), fr, s*0.043, 0, 0, 0, 0, 0, s0);
+      add(new THREE.CircleGeometry(0.029, 20), new THREE.MeshPhongMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.25, shininess: 120, specular: '#ffffff', depthWrite: false }), s*0.043, 0, -0.001, 0, Math.PI, 0, s0);
+      add(taperTube([new V3(s*0.073, 0.005, 0), new V3(s*0.1, 0.01, 0.06), new V3(s*0.108, 0, 0.13)], 0.004, 0.003, 8, 5), fr, 0, 0, 0, 0, 0, 0, s0);
+    }
+    add(new THREE.BoxGeometry(0.026, 0.01, 0.008), fr, 0, 0.004, 0, 0, 0, 0, s0);
+    add(new THREE.BoxGeometry(0.014, 0.018, 0.012), lam('#f4f4f0'), 0, 0.004, 0, 0, 0, 0, s0);
+  } else if (i === 23) {  // PIZZA SLICE hanging out of your mouth
+    const pz = sub(0, -0.035, -0.135, -0.25);
+    const sh = new THREE.Shape(); sh.moveTo(-0.055, 0); sh.lineTo(0.055, 0); sh.lineTo(0, 0.14); sh.closePath();
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.008, bevelEnabled: false }); geo.rotateX(-Math.PI/2);
+    add(geo, lam('#ffc83a', '#3a2a00', 0.3), 0, 0, 0, 0, 0, 0, pz);
+    add(new THREE.BoxGeometry(0.12, 0.018, 0.022), lam('#c8803a'), 0, 0.006, 0, 0, 0, 0, pz);
+    for (const [px, pzz] of [[-0.02, -0.03], [0.02, -0.045], [0, -0.085]]) add(new THREE.CylinderGeometry(0.012, 0.012, 0.003, 12), lam('#b02020'), px, 0.0095, pzz, 0, 0, 0, pz);
+  }
   if (g.userData.anim) cosAnims.add(g);
   return g;
 }
@@ -1850,21 +1917,27 @@ function cosTick() {
   const t = performance.now()/1000;
   for (const g of cosAnims) { if (!g.parent) { cosAnims.delete(g); continue; } g.userData.anim(t); }
 }
-function wearCosmetic(av, i) {
-  const u = av.userData;
-  if (u.cos) av.remove(u.cos);
-  u.cos = i ? makeCosmetic(i) : null;
-  if (u.cos) av.add(u.cos);
+function wearCosmetic(av, i, slot = 'h') {
+  const u = av.userData, key = slot === 'f' ? 'cosF' : 'cos';
+  if (u[key]) av.remove(u[key]);
+  u[key] = i && slotOf(i) === slot ? makeCosmetic(i) : null;
+  if (u[key]) av.add(u[key]);
 }
+function wearAll(av) { wearCosmetic(av, myHat, 'h'); wearCosmetic(av, myFace, 'f'); }
+const isWorn = ci => !!ci && (myHat === ci || myFace === ci);
+function toggleWear(ci) { const on = !isWorn(ci); if (slotOf(ci) === 'f') myFace = on ? ci : 0; else myHat = on ? ci : 0; return on; }
 
 // ---------- coins: scattered through the open stores. Saved, with what you've bought, on this headset ----------
 let coins = Math.max(0, Math.floor(+stored('cc_coins') || 0));
 const owned = new Set((stored('cc_owned') || '').split(',').map(Number).filter(n => COSMETICS[n]));
 let myHat = +stored('cc_hat') || 0; if (!owned.has(myHat)) myHat = 0;
+let myFace = +stored('cc_face') || 0; if (!owned.has(myFace) || slotOf(myFace) !== 'f') myFace = 0;
+if (slotOf(myHat) === 'f') { if (!myFace) myFace = myHat; myHat = 0; }   // (the shades used to be worn as a hat)
+let myLookOff = (+stored('cc_lookoff') || 0) & 15;   // mutation looks you've hidden
 // p: how many players I can see (me included), j: when I joined this room. Newcomers use these to tell if a lobby is full.
 let joinedAt = 0;
-const myProf = () => ({ n: myName, c: myColor, k: myHat, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
-function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); }
+const myProf = () => ({ n: myName, c: myColor, k: myHat, f: myFace, o: myLookOff, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
+function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); store('cc_face', String(myFace)); }
 const COIN_GEO = new THREE.CylinderGeometry(0.055, 0.055, 0.012, 22).rotateX(Math.PI/2);
 // a vanilla: a cream-coloured coin with a V on it, rimmed in gold
 const COIN_FACE = new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.55, map: canvasTex(128, 128, (x, w, h) => {
@@ -2206,6 +2279,14 @@ function watchTick(dt) {
     if (ringing === 'in') pulse(h0, 0.8, 300);
   }  if ((WATCH.redraw -= dt) <= 0) { WATCH.redraw = 1; if (CALL.st === 'on' || meMonster) drawWrist(); }
 }
+// Anything you pick up stays exactly where it was in your hand when you grabbed it, and turns with your wrist
+const hqI = new THREE.Quaternion(), lootE = new THREE.Euler();
+function holdGrab(o, h) {
+  hqI.copy(h.mesh.quaternion).invert();
+  (o.userData.hp ||= new V3()).copy(o.position).sub(h.mesh.position).applyQuaternion(hqI);
+  (o.userData.hq ||= new THREE.Quaternion()).copy(hqI).multiply(o.quaternion);
+}
+function holdApply(o, h) { o.quaternion.copy(h.mesh.quaternion).multiply(o.userData.hq); o.position.copy(o.userData.hp).applyQuaternion(h.mesh.quaternion).add(h.mesh.position); }
 // vanillas: grab one with GRIP and let go of it at your backpack (over your shoulder, or wherever you put the bag down)
 const coinGrip = [false, false], coinHeld = [null, null];
 function coinGone(c, now) { c.on = false; c.m.visible = false; c.hand = -1; c.free = false; c.m.position.copy(c.p); c.m.rotation.set(0, 0, 0); c.next = now + 45000 + Math.random()*90000; }
@@ -2224,7 +2305,7 @@ function coinTick(dt) {
     if (g && !coinGrip[i] && !coinHeld[i]) {
       let best = null, bd = 0.16;
       for (const c of coinList) if (c.on && c.hand < 0) { const d = h.last.distanceTo(c.m.position); if (d < bd) { bd = d; best = c; } }
-      if (best) { best.hand = i; best.free = false; coinHeld[i] = best; pulse(h, 0.4, 40); if (ac) tone('triangle', 1320, 1500, ac.currentTime, 0.08, 0.06); }
+      if (best) { best.hand = i; best.free = false; coinHeld[i] = best; holdGrab(best.m, h); pulse(h, 0.4, 40); if (ac) tone('triangle', 1320, 1500, ac.currentTime, 0.08, 0.06); }
     }
     if (!g && coinHeld[i]) {
       const c = coinHeld[i]; coinHeld[i] = null; c.hand = -1;
@@ -2240,7 +2321,7 @@ function coinTick(dt) {
     }
     if (c.hand >= 0) {
       if (!can) { coinHeld[c.hand] = null; c.hand = -1; c.free = true; c.vy = 0; c.gone = now + 60000; }
-      else { c.m.position.copy(hands[c.hand].last); c.spin += dt*4; c.m.rotation.set(0, c.spin, 0); continue; }
+      else { holdApply(c.m, hands[c.hand]); continue; }
     }
     if (c.free) {
       const floor = groundAt(c.m.position.x, c.m.position.z, c.m.position.y + 0.3) + 0.007;
@@ -2256,9 +2337,9 @@ function coinTick(dt) {
 const dummy = makeAvatar(myColor, '');
 dummy.userData.label.visible = false;
 dummy.position.set(1.65, 1.38, -29.4); dummy.rotation.y = Math.PI*0.85; scene.add(dummy);
-wearCosmetic(dummy, myHat);
+wearAll(dummy);
 extraBodies.push({ g: dummy, color: () => myColor });
-function wearMine() { saveProgress(); wearCosmetic(dummy, myHat); if (accReady) { wearCosmetic(ACC.dummy, myHat); drawAcc(); } sendProf?.(myProf()); pcDraw(); }
+function wearMine() { saveProgress(); wearAll(dummy); if (accReady) { wearAll(ACC.dummy); drawAcc(); } sendProf?.(myProf()); pcDraw(); if (wardReady) drawWard(); }
 
 // ---------- the accessory store: each accessory floats over its own display stand. Press the button under it once,
 // then press it again within 3 seconds to buy. Once you own one, one press puts it on or takes it off. ----------
@@ -2326,7 +2407,7 @@ const ACC = (() => {
   dm.position.set(cx + 2.3, 1.38, at(SD - 1.0)); dm.rotation.y = side < 0 ? Math.PI*0.15 : Math.PI*1.15; scene.add(dm);
   addBox(cx + 2.3, 0.45, at(SD - 1.0), 0.5, 0.9, 0.5, 'wood');
   extraBodies.push({ g: dm, color: () => myColor });
-  wearCosmetic(dm, myHat);
+  wearAll(dm);
   // a warm light over the displays
   const L = new THREE.PointLight('#ffc9b0', 3.2, 13, 1.3); L.position.set(cx, 3.2, at(1.6)); scene.add(L);   // spills out of the door into the mall
   // easy to spot from the safe store: a big pink neon sign, a green SAFE ZONE strip, and a trail of gold arrows across the floor
@@ -2351,7 +2432,7 @@ const ACC = (() => {
   return { items, dummy: dm, cx, side, neon, halo, arrowM };
 })();
 function drawAccItem(it) {
-  const C = COSMETICS[it.ci], own = owned.has(it.ci), on = myHat === it.ci, now = performance.now();
+  const C = COSMETICS[it.ci], own = owned.has(it.ci), on = isWorn(it.ci), now = performance.now();
   let x = it.cardC.getContext('2d');
   x.fillStyle = '#f4efe2'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#b08a3a'; x.lineWidth = 8; x.strokeRect(4, 4, 248, 120);
   x.fillStyle = '#1a1820'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -2381,8 +2462,8 @@ function accPress(it, h) {
   const now = performance.now(), C = COSMETICS[it.ci];
   pulse(h, 0.6, 50); pcClick();
   if (owned.has(it.ci)) {
-    myHat = myHat === it.ci ? 0 : it.ci;
-    flash(myHat ? 'Wearing the ' + C.n.toLowerCase() : 'Took it off', 'rgba(40,90,50,.9)');
+    const on = toggleWear(it.ci);
+    flash(on ? 'Wearing the ' + C.n.toLowerCase() : 'Took it off', 'rgba(40,90,50,.9)');
   } else if (C.lv && myLevel < C.lv) {
     flash('The ' + C.n.toLowerCase() + ' is for the ANOMALY stage only (mutation LV ' + C.lv + '). You are LV ' + myLevel + '.', 'rgba(70,20,110,.92)');
     if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900);
@@ -2391,7 +2472,7 @@ function accPress(it, h) {
     flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' vanillas. You have ' + coins + '.', 'rgba(120,20,20,.9)');
     if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900);
   } else if (it.armed > now) {
-    coins -= C.c; owned.add(it.ci); myHat = it.ci; it.armed = 0; drawWrist();
+    coins -= C.c; owned.add(it.ci); if (!isWorn(it.ci)) toggleWear(it.ci); it.armed = 0; drawWrist();
     flash('Bought the ' + C.n.toLowerCase() + '!', 'rgba(150,110,10,.92)');
     jingle(); pulse(h, 1, 200);
     for (let i = 0; i < 40; i++) emit(it.holder.position, ['#ffd24a', '#ffffff', '#ff8ad8'][i % 3], 2, 1.2, 2);
@@ -2421,11 +2502,157 @@ function accTick(dt) {
     it.btn.position.copy(it.rest); if (now - (it.pressT || 0) < 150) it.btn.position.z -= it.out*0.012;
     if ((it.armed && it.armed < now) || (it.deny && it.deny < now)) { if (it.armed < now) it.armed = 0; if (it.deny < now) it.deny = 0; }
     // keep the button face current (blinking while armed)
-    const want = (it.deny > now ? 'd' : it.armed > now ? 'a' + Math.floor(now/250) % 2 : 'n') + owned.has(it.ci) + (myHat === it.ci);
+    const want = (it.deny > now ? 'd' : it.armed > now ? 'a' + Math.floor(now/250) % 2 : 'n') + owned.has(it.ci) + isWorn(it.ci);
     if (want !== it.want) { it.want = want; drawAccItem(it); }
   }
   mutBoardTick(now);
   moteTick(now);
+}
+// ---------- the wardrobe, on the safe store's back wall: every cosmetic in the game (the funny ones are only sold here),
+// one for your head and one for your face, and which of your mutation looks show. Press it with a fingertip. ----------
+var wardReady = false;
+const WARD = { x: -2.6, y: 1.35, z: -29.545, w: 1.5, h: 1.125, tab: 'h', page: 0, armed: 0, armedI: 0, btns: [], cool: 0, was: [false, false], redraw: 0 };
+addBox(WARD.x, 1.3, -29.78, 1.8, 2.6, 0.44, 'wood');
+WARD.c = document.createElement('canvas'); WARD.c.width = 1024; WARD.c.height = 768;
+WARD.t = new THREE.CanvasTexture(WARD.c); WARD.t.colorSpace = THREE.SRGBColorSpace;
+WARD.panel = new THREE.Mesh(new THREE.PlaneGeometry(WARD.w, WARD.h), new THREE.MeshBasicMaterial({ map: WARD.t }));
+WARD.panel.position.set(WARD.x, WARD.y, WARD.z); scene.add(WARD.panel);
+{ const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(512, 96, (x, w, h) => { x.fillStyle = '#1a1018'; x.fillRect(0, 0, w, h); x.strokeStyle = '#ff8ad8'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6); x.shadowColor = '#ff6ad0'; x.shadowBlur = 16; x.fillStyle = '#ffe0f6'; x.font = '900 60px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('WARDROBE', w/2, h/2 + 3); }) }));
+  sign.position.set(WARD.x, 2.3, -29.55); scene.add(sign); }
+const LOOKS = [[1, 'WRIST RINGS', 5], [8, 'HEARTBEAT', 10], [2, 'SPORE TRAILS', 20], [4, 'CORRUPTED SKIN', 35]];
+function drawWard() {
+  const x = WARD.c.getContext('2d'), now = performance.now(), B = WARD.btns = [];
+  x.fillStyle = '#16121c'; x.fillRect(0, 0, 1024, 768); x.strokeStyle = '#b08a3a'; x.lineWidth = 10; x.strokeRect(5, 5, 1014, 758);
+  x.textBaseline = 'middle';
+  const btn = (bx, by, bw, bh, bg, fn, lines, fg = '#fff') => {
+    x.fillStyle = bg; x.beginPath(); x.roundRect(bx, by, bw, bh, 14); x.fill();
+    x.fillStyle = fg; x.textAlign = 'center';
+    lines.forEach(([t, f], k) => { x.font = f; x.fillText(t, bx + bw/2, by + bh/2 + (k - (lines.length - 1)/2)*40); });
+    B.push({ x: bx, y: by, w: bw, h: bh, fn });
+  };
+  x.textAlign = 'right'; x.fillStyle = '#ffd24a'; x.font = '900 34px Nunito, sans-serif'; x.fillText(coins + ' VANILLAS', 1000, 42);
+  x.textAlign = 'left'; x.fillStyle = '#cbbf9f'; x.font = '800 24px Nunito, sans-serif'; x.fillText('ONE ON YOUR HEAD AND ONE ON YOUR FACE', 24, 42);
+  for (const [k, t, bx, bw] of [['h', 'HATS', 18, 320], ['f', 'FACE', 350, 320], ['l', 'MY LOOK', 682, 324]])
+    btn(bx, 76, bw, 74, WARD.tab === k ? '#b08a3a' : '#2e2838', () => { WARD.tab = k; WARD.page = 0; WARD.armed = 0; }, [[t, '900 38px Nunito, sans-serif']]);
+  if (WARD.tab === 'l') {
+    LOOKS.forEach(([bit, name, lv], k) => {
+      const y = 180 + k*118, locked = myLevel < lv, hid = myLookOff & bit;
+      x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = '900 40px Nunito, sans-serif'; x.fillText(name, 40, y + 34);
+      x.fillStyle = '#9a90a8'; x.font = '700 24px Nunito, sans-serif'; x.fillText(locked ? 'You get it at mutation level ' + lv : 'Your mutation level ' + lv + ' look', 40, y + 74);
+      btn(684, y, 300, 96, locked ? '#3a1a5a' : hid ? '#6a2020' : '#1f8a3a', () => {
+        if (locked) return;
+        myLookOff ^= bit; store('cc_lookoff', String(myLookOff)); sendProf?.(myProf());
+        flash(name.charAt(0) + name.slice(1).toLowerCase() + (myLookOff & bit ? ': hidden' : ': showing'), 'rgba(40,40,60,.9)');
+      }, [[locked ? 'LV ' + lv : hid ? 'HIDDEN' : 'SHOWING', '900 38px Nunito, sans-serif']]);
+    });
+    x.textAlign = 'center'; x.fillStyle = '#cbbf9f'; x.font = '700 26px Nunito, sans-serif'; x.fillText('Hide any of your mutation looks. Everyone else sees the change too.', 512, 720);
+  } else {
+    const list = COSMETICS.map((C, i) => i).filter(i => i && slotOf(i) === WARD.tab), per = 9, pages = Math.max(1, Math.ceil(list.length/per));
+    WARD.page = Math.min(WARD.page, pages - 1);
+    list.slice(WARD.page*per, WARD.page*per + per).forEach((ci, k) => {
+      const C = COSMETICS[ci], own = owned.has(ci), on = isWorn(ci), lock = C.lv && myLevel < C.lv && !own, armed = WARD.armedI === ci && WARD.armed > now;
+      const bx = 18 + (k % 3)*332, by = 166 + Math.floor(k/3)*162;
+      const bg = armed ? (Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000') : on ? '#1f8a3a' : own ? '#2e4a6a' : lock ? '#3a1a5a' : '#3a3040';
+      const st = armed ? 'PRESS AGAIN TO BUY' : on ? 'WEARING' : own ? 'PRESS TO WEAR' : lock ? 'LV ' + C.lv + ' ONLY' : C.c + ' VANILLAS';
+      btn(bx, by, 320, 150, bg, () => wardItem(ci), [[C.n, '900 32px Nunito, sans-serif'], [st, '800 24px Nunito, sans-serif']], armed ? '#1a1200' : '#fff');
+    });
+    btn(18, 666, 130, 84, '#2e2838', () => { WARD.page = (WARD.page + pages - 1) % pages; }, [['<', '900 50px Nunito, sans-serif']]);
+    btn(876, 666, 130, 84, '#2e2838', () => { WARD.page = (WARD.page + 1) % pages; }, [['>', '900 50px Nunito, sans-serif']]);
+    btn(360, 666, 304, 84, '#8a2020', () => { if (WARD.tab === 'f') myFace = 0; else myHat = 0; wearMine(); }, [['TAKE OFF', '900 36px Nunito, sans-serif']]);
+    x.textAlign = 'center'; x.fillStyle = '#9a90a8'; x.font = '800 26px Nunito, sans-serif'; x.fillText((WARD.page + 1) + '/' + pages, 254, 708);
+  }
+  WARD.t.needsUpdate = true;
+}
+function wardItem(ci) {
+  const C = COSMETICS[ci], now = performance.now();
+  if (owned.has(ci)) { const on = toggleWear(ci); flash(on ? 'Wearing the ' + C.n.toLowerCase() : 'Took it off', 'rgba(40,90,50,.9)'); wearMine(); return; }
+  if (C.lv && myLevel < C.lv) { flash('The ' + C.n.toLowerCase() + ' is for the ANOMALY stage only (mutation LV ' + C.lv + ').', 'rgba(70,20,110,.92)'); return; }
+  if (coins < C.c) { flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' vanillas. You have ' + coins + '.', 'rgba(120,20,20,.9)'); if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900); return; }
+  if (WARD.armedI === ci && WARD.armed > now) {
+    coins -= C.c; owned.add(ci); WARD.armed = 0; if (!isWorn(ci)) toggleWear(ci); drawWrist(); jingle();
+    flash('Bought the ' + C.n.toLowerCase() + '! Have a look in the mirror.', 'rgba(150,110,10,.92)');
+    for (let i = 0; i < 30; i++) emit(WARD.panel.position, ['#ffd24a', '#ffffff', '#ff8ad8'][i % 3], 1.6, 1, 1.5);
+    wearMine(); return;
+  }
+  WARD.armedI = ci; WARD.armed = now + 3000;
+  flash('Press again to buy the ' + C.n.toLowerCase() + ' for ' + C.c + ' vanillas', 'rgba(150,110,10,.92)');
+}
+drawWard(); wardReady = true;
+const wdL = new V3();
+function wardTick(dt) {
+  const now = performance.now();
+  headWorld(tA); if (!mode || tA.distanceTo(WARD.panel.position) > 3.5) return;
+  let press = null;
+  for (let i = 0; i < 2; i++) {
+    const h = hands[i]; wdL.copy(h.tip); WARD.panel.worldToLocal(wdL);
+    const inside = !dead && Math.abs(wdL.x) < WARD.w/2 && Math.abs(wdL.y) < WARD.h/2 && wdL.z < 0.03 && wdL.z > -0.08;
+    if (inside && !WARD.was[i] && now > WARD.cool) {
+      const px = (wdL.x/WARD.w + 0.5)*1024, py = (0.5 - wdL.y/WARD.h)*768, b = WARD.btns.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
+      if (b) press = [b, h];
+    }
+    WARD.was[i] = inside;
+  }
+  if (press) { WARD.cool = now + 300; pulse(press[1], 0.6, 50); pcClick(); press[0].fn(); drawWard(); WARD.redraw = 0.25; }
+  if ((WARD.redraw -= dt) <= 0) { WARD.redraw = WARD.armed > now ? 0.25 : 1; drawWard(); }
+}
+
+// ---------- the mirror, beside the wardrobe. What you see in it is a second, back-to-front you (head, cosmetics, arms
+// and hands) drawn only inside the glass: far cheaper than drawing the whole room twice, which a headset can't afford ----------
+const MIR = { x: -6.1, y: 1.35, z: -29.975, w: 1.7, h: 2.3 };
+const MIR_R = new THREE.Matrix4().makeTranslation(0, 0, 2*MIR.z).multiply(new THREE.Matrix4().makeScale(1, 1, -1));
+const mirGlass = new THREE.Mesh(new THREE.PlaneGeometry(MIR.w, MIR.h), new THREE.ShaderMaterial({
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
+  fragmentShader: 'varying vec2 vUv; void main() { float d = vUv.x*0.7 + vUv.y*0.5; float s = 0.04*smoothstep(0.06, 0.0, abs(d - 0.55)) + 0.025*smoothstep(0.03, 0.0, abs(d - 0.68)); vec3 c = mix(vec3(0.05, 0.055, 0.07), vec3(0.12, 0.13, 0.16), vUv.y) + s; gl_FragColor = vec4(c, 1.0); }',
+  depthWrite: false, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
+mirGlass.position.set(MIR.x, MIR.y, MIR.z); mirGlass.renderOrder = 50; scene.add(mirGlass);
+// then, only where the glass showed, push the depth back to "as far as can be", so the reflection can be drawn behind the wall
+const mirClear = new THREE.Mesh(mirGlass.geometry, new THREE.ShaderMaterial({
+  vertexShader: 'void main() { gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }',
+  fragmentShader: 'void main() { gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; }',
+  colorWrite: false, depthFunc: THREE.AlwaysDepth, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc }));
+mirClear.position.copy(mirGlass.position); mirClear.renderOrder = 50.5; scene.add(mirClear);
+{ const gold = shiny('#b08a3a', '#ffe9a8', 60, '#201400');
+  for (const [w, h, dx, dy] of [[MIR.w + 0.16, 0.08, 0, MIR.h/2 + 0.04], [MIR.w + 0.16, 0.08, 0, -MIR.h/2 - 0.04], [0.08, MIR.h, MIR.w/2 + 0.04, 0], [0.08, MIR.h, -MIR.w/2 - 0.04, 0]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), gold); b.position.set(MIR.x + dx, MIR.y + dy, MIR.z + 0.01); scene.add(b);
+  } }
+const mirMats = new WeakMap();
+function mirMat(m) {   // a copy of a material that only draws inside the glass
+  let c = mirMats.get(m); if (c) return c;
+  c = m.clone(); c.stencilWrite = true; c.stencilRef = 1; c.stencilFunc = THREE.EqualStencilFunc;
+  c.stencilFail = c.stencilZFail = c.stencilZPass = THREE.KeepStencilOp; mirMats.set(m, c); return c;
+}
+function mirrorize(o) { o.traverse(c => { if (c.material) c.material = Array.isArray(c.material) ? c.material.map(mirMat) : mirMat(c.material); c.renderOrder = 51; c.frustumCulled = false; }); return o; }
+const MIRROR = { av: null, key: '', hands: [makeHand(myColor, -1), makeHand(myColor, 1)], arms: myArms.map(a => [a.upper, a.fore].map(s => new THREE.Mesh(s.geometry, a.mat))) };
+for (const m of [...MIRROR.hands, ...MIRROR.arms.flat()]) { mirrorize(m); m.matrixAutoUpdate = false; m.visible = false; scene.add(m); }
+const mirM = new THREE.Matrix4(), mirQ = new THREE.Quaternion(), ONE3 = new V3(1, 1, 1);
+function mirAvatar() {   // rebuilt whenever what you look like changes
+  const key = myColor + '|' + myHat + '|' + myFace + '|' + (ready.model ? 1 : 0);
+  if (MIRROR.key === key) return;
+  MIRROR.key = key; if (MIRROR.av) scene.remove(MIRROR.av);
+  const av = makeAvatar(myColor, ''); av.userData.label.visible = false; wearAll(av);
+  av.matrixAutoUpdate = false; mirrorize(av); scene.add(av); MIRROR.av = av;
+}
+function mirrorTick() {
+  headWorld(tA);
+  const on = !!mode && !meMonster && tA.z > MIR.z + 0.1 && tA.z < MIR.z + 7 && Math.abs(tA.x - MIR.x) < 6 && tA.y < 6;
+  for (const m of [...MIRROR.hands, ...MIRROR.arms.flat()]) m.visible = false;
+  if (MIRROR.av) MIRROR.av.visible = false;
+  if (!on) return;
+  mirAvatar();
+  camera.getWorldDirection(tB); mirQ.setFromAxisAngle(Y_UP, Math.atan2(-tB.x, -tB.z));
+  mirM.compose(tA, mirQ, ONE3); MIRROR.av.matrix.multiplyMatrices(MIR_R, mirM); MIRROR.av.matrixWorldNeedsUpdate = true; MIRROR.av.visible = true;
+  for (let i = 0; i < 2; i++) {
+    const src = hands[i].mesh, dst = MIRROR.hands[i];
+    if (src.visible) {
+      src.updateMatrixWorld(); dst.matrix.multiplyMatrices(MIR_R, src.matrixWorld); dst.matrixWorldNeedsUpdate = true; dst.visible = true;
+      setHandCurl(dst, src.userData.cg, src.userData.ct); dst.material.emissive.copy(src.material.emissive); dst.userData.claws.visible = src.userData.claws.visible;
+    }
+    [myArms[i].upper, myArms[i].fore].forEach((s, k) => {
+      const d = MIRROR.arms[i][k]; if (!s.visible) return;
+      s.updateMatrixWorld(); d.matrix.multiplyMatrices(MIR_R, s.matrixWorld); d.matrixWorldNeedsUpdate = true; d.visible = true;
+      d.material.color.copy(myArms[i].mat.color); d.material.emissive.copy(myArms[i].mat.emissive);
+    });
+  }
 }
 // dust hanging in the stale air, catching the light: a cloud of motes that always surrounds you, drifting slowly
 const MOTE_N = 450, MOTE_R = 9;
@@ -4110,7 +4337,7 @@ function engineSet(vol, rev) {
   if (!ac) return;
   if (!engine) { if (vol < 0.01) return; engine = makeEngine(); }
   const t = ac.currentTime, f = 38 + rev*95;
-  engine.out.gain.setTargetAtTime(vol, t, 0.08);
+  engine.out.gain.setTargetAtTime(vol*0.25, t, 0.08);   // (it was far too loud)
   engine.a.frequency.setTargetAtTime(f, t, 0.06); engine.b.frequency.setTargetAtTime(f*1.51, t, 0.06);
   engine.lfo.frequency.setTargetAtTime(f/2, t, 0.06); engine.nf.frequency.setTargetAtTime(1800 + rev*2600, t, 0.06);
 }
@@ -4121,20 +4348,20 @@ function noiseHit(t, dur, f0, f1, vol, q = 2) {
   s.connect(f).connect(g).connect(master); s.start(t, Math.random()*0.5); s.stop(t + dur + 0.05);
 }
 function pullSFX(vol) {            // the starter cord zipping out, then the engine turning over and coughing
-  if (!ac || vol < 0.02) return; const t = ac.currentTime;
+  vol *= 0.5; if (!ac || vol < 0.02) return; const t = ac.currentTime;
   noiseHit(t, 0.32, 700, 3200, 0.5*vol, 3);
   tone('square', 90, 40, t + 0.02, 0.25, 0.12*vol, 900);
   for (let i = 0; i < 4; i++) tone('sawtooth', 70 - i*6, 45, t + 0.28 + i*0.12, 0.1, (0.28 - i*0.06)*vol, 700);
 }
 function startSFX(vol) {           // it catches: a big rev up, then settles into the idle
-  if (!ac || vol < 0.02) return; const t = ac.currentTime;
+  vol *= 0.4; if (!ac || vol < 0.02) return; const t = ac.currentTime;
   for (let i = 0; i < 3; i++) tone('sawtooth', 60, 55, t + i*0.08, 0.07, 0.25*vol, 900);
   tone('sawtooth', 50, 190, t + 0.25, 0.55, 0.32*vol, 2600); tone('square', 75, 285, t + 0.25, 0.55, 0.14*vol, 2600);
   tone('sawtooth', 190, 70, t + 0.8, 0.7, 0.28*vol, 2200);
   noiseHit(t + 0.25, 1.1, 1500, 3500, 0.35*vol, 1);
 }
 function cutSFX(vol) {             // biting into someone
-  if (!ac || vol < 0.02) return; const t = ac.currentTime;
+  vol *= 0.5; if (!ac || vol < 0.02) return; const t = ac.currentTime;
   tone('sawtooth', 120, 230, t, 0.35, 0.3*vol, 3000); noiseHit(t, 0.6, 2500, 900, 0.6*vol, 1.5);
 }
 // ----- the local Sawback -----
@@ -4152,9 +4379,11 @@ const sawRig = (() => {   // what you see on your own chest before it starts: a 
 const myBlades = [makeBlade(), makeBlade()]; myBlades.forEach(b => { b.visible = false; scene.add(b); });
 let sawPull = null, sawNeed = 3;
 const segDist = (p, a, b) => { tE.copy(b).sub(a); const l = tE.lengthSq(); const t = l ? clamp(tF.copy(p).sub(a).dot(tE)/l, 0, 1) : 0; return tF.copy(a).addScaledVector(tE, t).distanceTo(p); };
-function placeBlade(b, elbow, hand) {
-  tD.copy(hand).sub(elbow); if (tD.lengthSq() < 1e-6) tD.set(0, 0, -1);
-  b.position.copy(elbow).lerp(hand, 0.75); b.quaternion.setFromUnitVectors(ZAX, tD.normalize());
+// a saw sticks out of the fist the way the hand points, its edge up and down: turn your wrist and the saw turns with it
+const BLADE_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(1, 0, 0), new V3(0, -1, 0)));
+function placeBlade(b, m) {
+  b.quaternion.copy(m.quaternion).multiply(BLADE_Q); tD.set(0, 0, 1).applyQuaternion(b.quaternion);
+  b.position.copy(m.position).addScaledVector(tD, -0.08*b.scale.x);
 }
 function sawLocalTick(dt) {
   const now = performance.now();
@@ -4190,7 +4419,7 @@ function sawLocalTick(dt) {
     const b = myBlades[i]; b.visible = !cold && mode && !armGone(hands[i]);
     if (!b.visible) continue;
     const sp = handVel(i).length(); rev = Math.max(rev, clamp(sp/4, 0, 1));
-    placeBlade(b, myArms[i].fore.position, hands[i].last);   // leaves the blade's direction in tD
+    placeBlade(b, hands[i].mesh);   // leaves the blade's direction in tD
     tC.copy(hands[i].last).addScaledVector(tD, 0.6);   // the tip
     const hh = hands[i]; hh.ss = (hh.ss || 0) + (sp - (hh.ss || 0))*(1 - Math.exp(-12*dt));   // smoothed, so tracking jitter doesn't count as a swing
     if (hh.ss < 1.3 || dead) continue;
@@ -4267,7 +4496,7 @@ function sawTick(dt) {
     const running = p.avatar.userData.look === 'saw';
     if (running && !p.blades) { p.blades = [makeBlade(), makeBlade()]; p.blades.forEach(b => scene.add(b)); }
     if (!p.blades) continue;
-    p.blades.forEach((b, i) => { b.visible = running && p.avatar.visible && p.hands[i].visible; if (b.visible) { placeBlade(b, p.arms[i].fore.position, p.hands[i].position); b.scale.setScalar(1.4); } });
+    p.blades.forEach((b, i) => { b.visible = running && p.avatar.visible && p.hands[i].visible; if (b.visible) { b.scale.setScalar(1.4); placeBlade(b, p.hands[i]); } });
     const u = p.avatar.userData;
     if (u.sawParts?.visible) { p.pitch = (p.pitch || 0) + ((p.tPitch || 0) - (p.pitch || 0))*Math.min(1, dt*15); aimHead(u.sawParts.userData.top, p.pitch); }
     if (!running) continue;
@@ -4498,7 +4727,7 @@ async function connect(roomName) {
     let getAdm; [sendAdm, getAdm] = action('adm'); getAdm((d, id) => onAdm(d, id));
     let getStaff; [sendStaff, getStaff] = action('staff'); getStaff((d, id) => onStaff(d, id));
     let getCall; [sendCall, getCall] = action('call'); getCall((d, id) => onCall(d, id));
-    let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; });
+    let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; p.toolK = d?.k === 'ban' ? 'ban' : 'kick'; });
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
     roomEvent('onPeerStream', (stream, id) => attachVoice(id, stream));
@@ -4513,7 +4742,7 @@ async function connect(roomName) {
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
-    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l); if (/^[0-9a-f]{64}$/.test(d?.dk || '')) p.devPub = d.dk; p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
+    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l, d?.f, d?.o); if (/^[0-9a-f]{64}$/.test(d?.dk || '')) p.devPub = d.dk; p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
     getPose((d, id) => {
       if (!Array.isArray(d) || d.length < 10) return;
       const p = addPeer(id);
@@ -4696,6 +4925,7 @@ function applyAdm(d, from, rank = 'owner') {
     case 'monster': if (me) playMonster('lurk'); break;
     case 'end': if (meMonster) { if (holdV) dropVictim(false); endMonster(); flash(who + ' ended the round.', OWN_BG); } break;
     case 'kick': if (me) beKicked(who); break;
+    case 'ban': if (me && !isOwner) beBanned(who); break;
     case 'grant': {                                // only the owner can make admins
       if (rank !== 'owner') break;
       const [k, e, cs] = d.a.split('.'), E = +e;
@@ -4749,6 +4979,15 @@ function beKicked(who = 'The owner') {
   flash(who + ' kicked you from this room.', 'rgba(120,20,20,.92)');
   joinPublic(String(roomName).startsWith('PUBLIC') ? pubNow + 1 : 1);
 }
+// banned: out of every room for 24 hours (they wait alone in an empty one)
+const banLeft = () => Math.max(0, (+stored('cc_ban') || 0) - Date.now());
+function beBanned(who = 'The owner') {
+  store('cc_ban', String(Date.now() + 24*3600000));
+  if (meMonster) { if (holdV) dropVictim(false); endMonster(); }
+  flash(who + ' BANNED you for 24 hours.', 'rgba(120,20,20,.94)');
+  toJail();
+}
+function toJail() { ++matchRun; matching = false; pcNote = 'YOU ARE BANNED FOR ' + Math.ceil(banLeft()/3600000) + ' MORE HOURS'; pcDraw(); goRoom('jail-' + String(selfId).slice(0, 12), 'BANNED'); }
 // the owner can fly: hold a trigger and you fly where that hand points (through walls too)
 const flyDir = new V3(), flyQ = new THREE.Quaternion();
 function flyStep(dt) {
@@ -4915,35 +5154,60 @@ storeLamps.push(new V3(6.25, 2.6, -32.85));   // one of the moving store lamps l
   plate(2.4, 0.6, 512, 128, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.strokeStyle = '#ffd34a'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6); x.fillStyle = '#ffd34a'; x.font = '900 64px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STAFF ROOM', w/2, h/2 + 3); }, 6.9, 2.3, -35.28);
   plate(0.8, 0.2, 256, 64, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('STAFF ONLY', w/2, h/2 + 2); }, 7.05, 1.52, -29.98);
   const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.5, 0.05), new THREE.MeshLambertMaterial({ color: '#3a2a1c' })); board.position.set(4.6, 1.45, -35.27); scene.add(board);
+  const board2 = board.clone(); board2.position.x = 7.05; scene.add(board2);
+  plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ff2a5a'; x.font = '900 40px Nunito, sans-serif'; x.fillText('BAN HAMMER', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('HIT A PLAYER TO BAN THEM FOR 24 HOURS.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 7.05, 1.0, -35.28);
   plate(1.5, 0.3, 512, 102, (x, w, h) => { x.fillStyle = '#121014'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#ff4a3a'; x.font = '900 40px Nunito, sans-serif'; x.fillText('KICK HAMMER', w/2, 30); x.fillStyle = '#e8e0d0'; x.font = '700 22px Nunito, sans-serif'; x.fillText('GRIP TO TAKE IT. HIT A PLAYER TO KICK THEM.', w/2, 66); x.fillText('GRIP HERE AGAIN TO PUT IT BACK.', w/2, 88); }, 4.6, 1.0, -35.28);
 }
-// the hammer, built facing the way a hand's mesh does: the handle runs along -Y (where the controller points),
-// the head's long side along Z (up and down when you hold it out in front of you)
-function makeHammer() {
-  const g = new THREE.Group();
-  const gold = new THREE.MeshStandardMaterial({ color: '#d8a826', metalness: 0.6, roughness: 0.35, emissive: '#3a2400' });
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.56, 8), new THREE.MeshLambertMaterial({ color: '#4a2c16' })); handle.position.y = -0.22; g.add(handle);
-  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.15, 8), new THREE.MeshLambertMaterial({ color: '#141414' })); g.add(grip);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.3), gold); head.position.y = -0.5; g.add(head);
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.136, 0.136, 0.06), new THREE.MeshBasicMaterial({ color: '#ff2a2a' })); band.position.y = -0.5; g.add(band);
-  for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.035, 14), gold); f.rotation.x = Math.PI/2; f.position.set(0, -0.5, s*0.165); g.add(f); }
+// the hammers, built facing the way a hand's mesh does: the handle runs along -Y (where the controller points),
+// the head's long side along Z (up and down when you hold it out in front of you). Both glow, pulse and leave a trail.
+const HAM_TEXT = {};
+function makeHammer(kind = 'kick') {
+  const ban = kind === 'ban', g = new THREE.Group(), col = ban ? '#ff2a5a' : '#ffd24a';
+  const metal = new THREE.MeshStandardMaterial({ color: ban ? '#1c0c28' : '#d8a826', metalness: 0.6, roughness: 0.3, emissive: ban ? '#2a0018' : '#3a2400' });
+  const neon = new THREE.MeshBasicMaterial({ color: col }), dark = new THREE.MeshStandardMaterial({ color: ban ? '#0c0c10' : '#3a1e0c', metalness: 0.3, roughness: 0.5 });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  const L = ban ? 0.62 : 0.56, hy = -(L - 0.06), hw = ban ? 0.16 : 0.13, hl = ban ? 0.36 : 0.3;
+  add(new THREE.CylinderGeometry(0.017, 0.021, L, 10), dark, 0, -L/2 + 0.06, 0);
+  for (let k = 0; k < 5; k++) add(new THREE.TorusGeometry(0.021, 0.0045, 6, 14), neon, 0, -0.1 - k*0.08, 0, Math.PI/2);   // glowing rings up the handle
+  add(new THREE.CylinderGeometry(0.025, 0.025, 0.15, 10), new THREE.MeshLambertMaterial({ color: '#141414' }), 0, 0, 0);   // the grip
+  add(new THREE.SphereGeometry(0.03, 12, 10), neon, 0, 0.09, 0);                                                         // the pommel
+  add(new THREE.BoxGeometry(hw, hw, hl), metal, 0, hy, 0);
+  add(new THREE.BoxGeometry(hw + 0.008, hw + 0.008, 0.05), neon, 0, hy, 0);                                             // a glowing band round the head
+  const tex = HAM_TEXT[kind] ||= canvasTex(256, 96, (x, w, h) => { x.fillStyle = ban ? '#12001a' : '#3a2400'; x.fillRect(0, 0, w, h); x.shadowColor = col; x.shadowBlur = 18; x.fillStyle = col; x.font = '900 70px Nunito, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(ban ? 'BAN' : 'KICK', w/2, h/2 + 4); });
+  for (const s of [-1, 1]) {
+    add(new THREE.CylinderGeometry(hw*0.58, hw*0.58, 0.035, 18), metal, 0, hy, s*(hl/2 + 0.015), Math.PI/2);          // the striking faces
+    add(new THREE.TorusGeometry(hw*0.58, 0.006, 6, 24), neon, 0, hy, s*(hl/2 + 0.034));                               // with neon rims
+    if (ban) for (let k = 0; k < 4; k++) { const a = k*Math.PI/2 + Math.PI/4; add(new THREE.ConeGeometry(0.014, 0.05, 6), neon, Math.cos(a)*0.05, hy + Math.sin(a)*0.05, s*(hl/2 + 0.056), s*Math.PI/2); }   // spikes
+    add(new THREE.PlaneGeometry(hl*0.62, hw*0.55), new THREE.MeshBasicMaterial({ map: tex }), s*(hw/2 + 0.0045), hy, 0, 0, s*Math.PI/2);   // its name on both sides
+  }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 }));
+  glow.scale.setScalar(ban ? 0.75 : 0.6); glow.position.y = hy; g.add(glow);
+  g.userData = { neon, glow, metal, kind, hy, col };
   return g;
 }
-const HAMMER_REST = new V3(4.6, 1.45, -35.13);
-const HAMMER_REST_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0)));   // hanging on the rack, head upright
-const myHammer = makeHammer(); scene.add(myHammer);
-const hamPrev = new V3(), hamHead = new V3(), hamGrip = [false, false];
-let hamHand = -1, hamCool = 0, doorStaff = null;
-function setHammer(i) {
-  hamHand = i; sendTool?.({ h: i });
-  if (i >= 0) { myHammer.updateMatrixWorld(true); myHammer.localToWorld(hamPrev.set(0, -0.5, 0)); }
+function hamShine(M, t, held) {   // the neon breathes, the head glows, brighter while someone's holding it
+  const u = M.userData, k = 0.5 + 0.5*Math.sin(t*(u.kind === 'ban' ? 5 : 3));
+  u.glow.material.opacity = 0.3 + k*0.4 + (held ? 0.25 : 0);
+  if (u.kind === 'ban') u.neon.color.setHSL(0.96 + 0.04*Math.sin(t*2), 1, 0.5 + 0.15*k); else u.neon.color.setHSL(0.12 + 0.03*Math.sin(t*2), 1, 0.55 + 0.15*k);
+  u.metal.emissiveIntensity = 0.6 + k*0.9;
 }
-function bonk(at) {
-  if (ac) { const t = ac.currentTime; tone('sine', 260, 70, t, 0.25, 0.5); tone('sawtooth', 120, 40, t, 0.18, 0.25, 600); }
-  for (let k = 0; k < 24; k++) emit(at, k % 2 ? '#ffd34a' : '#ffffff', 0.7, 0.7, -0.2);
+// on their racks in the staff room
+const HAMMERS = [{ kind: 'kick', rest: new V3(4.6, 1.45, -35.13) }, { kind: 'ban', rest: new V3(6.75, 1.45, -35.13) }];
+const HAMMER_REST = HAMMERS[0].rest;
+const HAMMER_REST_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0)));   // hanging on the rack, head upright
+for (const H of HAMMERS) { H.mesh = makeHammer(H.kind); scene.add(H.mesh); }
+const hamPrev = new V3(), hamHead = new V3(), hamGrip = [false, false];
+let hamHand = -1, hamK = 0, hamCool = 0, doorStaff = null;
+function setHammer(i, k = hamK) {
+  hamHand = i; hamK = k; sendTool?.({ h: i, k: HAMMERS[k].kind });
+  if (i >= 0) { const M = HAMMERS[k].mesh; M.updateMatrixWorld(true); M.localToWorld(hamPrev.set(0, M.userData.hy, 0)); }
+}
+function bonk(at, ban) {
+  if (ac) { const t = ac.currentTime; tone('sine', ban ? 180 : 260, 50, t, ban ? 0.5 : 0.25, 0.5); tone('sawtooth', ban ? 90 : 120, 30, t, 0.25, 0.25, 600); if (ban) tone('square', 880, 220, t + 0.05, 0.4, 0.08, 2000); }
+  for (let k = 0; k < (ban ? 60 : 24); k++) emit(at, ban ? (k % 2 ? '#ff2a5a' : '#ffffff') : (k % 2 ? '#ffd34a' : '#ffffff'), ban ? 1.4 : 0.7, 0.7, -0.2);
 }
 function hammerTick(dt) {
-  const staff = isOwner || isAdmin;
+  const staff = isOwner || isAdmin, t = performance.now()/1000;
   if (doorStaff !== staff) {   // the door: see-through for staff (they walk through it), solid for everyone else
     doorStaff = staff;
     staffDoorMat.opacity = staff ? 0.35 : 1; staffDoorMat.depthWrite = !staff; staffLed.material.color.set(staff ? '#30ff60' : '#ff2020');
@@ -4952,20 +5216,29 @@ function hammerTick(dt) {
   for (let i = 0; i < 2; i++) {
     const h = hands[i], g = !dead && gripOf(h), down = g && !hamGrip[i]; hamGrip[i] = g;
     if (!down || !staff) continue;
-    if (hamHand < 0 && h.last.distanceTo(HAMMER_REST) < 0.3) { setHammer(i); flash('KICK HAMMER: hit a player with it to kick them out of the room. Grip at the rack to put it back.', OWN_BG); }
-    else if (hamHand === i && h.last.distanceTo(HAMMER_REST) < 0.35) { setHammer(-1); flash('Hammer put back.', OWN_BG); }
+    if (hamHand < 0) {
+      const k = HAMMERS.findIndex(H => h.last.distanceTo(H.rest) < 0.3);
+      if (k >= 0) { setHammer(i, k); flash(HAMMERS[k].kind === 'ban' ? 'BAN HAMMER: hit a player with it to ban them from the game for 24 hours. Grip at its rack to put it back.' : 'KICK HAMMER: hit a player with it to kick them out of the room. Grip at the rack to put it back.', OWN_BG); }
+    } else if (hamHand === i && h.last.distanceTo(HAMMERS[hamK].rest) < 0.35) { setHammer(-1); flash('Hammer put back.', OWN_BG); }
   }
   // other staff members' hammers
   for (const p of peers.values()) {
     const show = p.has && (p.owner || p.admin) && p.toolH >= 0;
-    if (show && !p.ham) { p.ham = makeHammer(); scene.add(p.ham); }
-    if (p.ham) { p.ham.visible = show; if (show) { const m = p.hands[p.toolH]; p.ham.position.copy(m.position); p.ham.quaternion.copy(m.quaternion); } }
+    p.hams ||= {};
+    for (const kind of ['kick', 'ban']) {
+      const on = show && (p.toolK || 'kick') === kind;
+      if (on && !p.hams[kind]) { p.hams[kind] = makeHammer(kind); scene.add(p.hams[kind]); }
+      const M = p.hams[kind]; if (!M) continue;
+      M.visible = on; if (on) { const m = p.hands[p.toolH]; M.position.copy(m.position); M.quaternion.copy(m.quaternion); hamShine(M, t, true); }
+    }
   }
-  if (hamHand < 0) { myHammer.position.copy(HAMMER_REST); myHammer.quaternion.copy(HAMMER_REST_Q); return; }
-  const m = hands[hamHand].mesh;
-  myHammer.position.copy(m.position); myHammer.quaternion.copy(m.quaternion);
-  myHammer.updateMatrixWorld(true); myHammer.localToWorld(hamHead.set(0, -0.5, 0));
+  HAMMERS.forEach((H, k) => { const held = hamHand >= 0 && k === hamK; if (!held) { H.mesh.position.copy(H.rest); H.mesh.quaternion.copy(HAMMER_REST_Q); } hamShine(H.mesh, t, held); });
+  if (hamHand < 0) return;
+  const H = HAMMERS[hamK], M = H.mesh, m = hands[hamHand].mesh;
+  M.position.copy(m.position); M.quaternion.copy(m.quaternion);
+  M.updateMatrixWorld(true); M.localToWorld(hamHead.set(0, M.userData.hy, 0));
   const sp = hamPrev.distanceTo(hamHead)/Math.max(dt, 1e-3); hamPrev.copy(hamHead);
+  if (sp > 1.5 && Math.random() < dt*45) emit(hamHead, M.userData.col, 0.3, 0.5, 0);   // a glowing trail when you swing it
   if (sp < 2.2 || performance.now() < hamCool) return;
   for (const p of peers.values()) {
     if (!p.has || p.owner || p.admin) continue;              // it doesn't work on staff
@@ -4973,12 +5246,12 @@ function hammerTick(dt) {
     const dh = hamHead.distanceTo(a), db = Math.hypot(hamHead.x - a.x, hamHead.y - (a.y - 0.35*sc), hamHead.z - a.z);
     if (Math.min(dh, db) > 0.3*sc) continue;
     hamCool = performance.now() + 1200;
-    bonk(hamHead); pulse(hands[hamHand], 1, 200);
-    adm('kick', p.id); flash('BONK! Kicked ' + p.name + '.', OWN_BG);
+    bonk(hamHead, H.kind === 'ban'); pulse(hands[hamHand], 1, 200);
+    if (H.kind === 'ban') { adm('ban', p.id); flash('BANNED ' + p.name + ' for 24 hours!', OWN_BG); }
+    else { adm('kick', p.id); flash('BONK! Kicked ' + p.name + '.', OWN_BG); }
     break;
   }
-}
-const mmL = new V3();
+}const mmL = new V3();
 function modMenuTick(dt) {
   const M = modMenu, now = performance.now();
   if (!(isOwner || isAdmin) || !mode) { M.g.visible = false; return; }
@@ -5423,6 +5696,7 @@ const pubKey = i => 'pub-' + i, pubName = i => 'PUBLIC ' + i;
 function crowd() { let n = peers.size + 1; for (const p of peers.values()) n = Math.max(n, p.seen || 0); return n; }
 let pubNow = 0;
 async function joinPublic(from = 1) {
+  if (banLeft()) return toJail();
   const run = ++matchRun; matching = true;
   try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
   for (let i = from; i <= from + 60; i++) {
@@ -5449,6 +5723,7 @@ setInterval(() => {
 }, 2000);
 async function switchRoom(code) {
   code = cleanRoom(code);
+  if (banLeft()) return toJail();
   if (!code) { joinPublic(); return; }
   if (code === roomName && room) { pcNote = 'YOU ARE ALREADY IN ' + code; return; }
   if (kickedFrom(code.toLowerCase())) { pcNote = 'THE OWNER KICKED YOU FROM ' + code + '. TRY AGAIN LATER'; pcDraw(); return; }
@@ -5715,7 +5990,7 @@ function makeMarkings() {
   for (const y of [0, 0.05]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.006, 6, 20), MARK_MAT); r.rotation.x = Math.PI/2; r.position.y = y; g.add(r); }
   for (let i = 0; i < 6; i++) { const a = i/6*Math.PI*2, b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.004), MARK_MAT); b.position.set(Math.cos(a)*0.058, 0.025, Math.sin(a)*0.058); b.rotation.y = -a; g.add(b); }
   const s = glowSprite('#39ffb0', 0.25, 0.5); s.position.y = 0.025; g.add(s);
-  g.visible = false; scene.add(g); return g;
+  g.visible = false; return g;
 }
 const CORRUPT_TEX = canvasTex(128, 128, (x, w, h) => {
   x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
@@ -5733,26 +6008,25 @@ function corrupt(m, on, t) {
 const mutState = new WeakMap(), ME_KEY = {};
 const mmA = new V3();
 // one body's mutation look: arms [{upper, fore}], fist meshes, an avatar (or null for you), their level, the colour to restore
-function mutLook(key, arms, fists, avatar, level, color, hidden, dt, t, handVel) {
+// off: the looks they've chosen to hide (1 rings, 2 spores, 4 corrupted skin, 8 heartbeat)
+function mutLook(key, arms, fists, avatar, level, color, hidden, dt, t, handVel, off = 0) {
   let S = mutState.get(key);
   if (!S) { S = { marks: [makeMarkings(), makeMarkings()], spore: 0 }; mutState.set(key, S); }
   const L = hidden ? 0 : level;
-  // EXPOSED: markings ride just above each wrist
+  // EXPOSED: markings round each wrist. They're part of the hand, so they go where it goes and vanish when it does
   for (let i = 0; i < 2; i++) {
-    const m = S.marks[i], f = arms[i].fore;
-    m.visible = L >= 5 && f.visible;
-    if (!m.visible) continue;
-    f.updateMatrixWorld(); mmA.set(0, 0.78, 0).applyMatrix4(f.matrixWorld); m.position.copy(mmA); m.quaternion.copy(f.quaternion);
-    m.scale.setScalar(Math.max(1, f.scale.x*0.95));
+    const m = S.marks[i], f = fists[i];
+    if (m.parent !== f) { f.add(m); m.position.set(0, 0.118, 0.004); }
+    m.visible = L >= 5 && !(off & 1);
   }
   // MUTATED: spores drift off fast-moving hands
-  if (L >= 20) for (let i = 0; i < 2; i++) {
+  if (L >= 20 && !(off & 2)) for (let i = 0; i < 2; i++) {
     const sp = handVel(i); if (sp < 0.9 || !fists[i].visible) continue;
     if (Math.random() < dt*clamp(sp*10, 0, 40)) emit(fists[i].position, Math.random() < 0.5 ? '#9dff3a' : (L >= 35 ? '#c050ff' : '#4affd0'), 0.35, 1.4, -0.4);
   }
   // ABERRATION: corrupted skin on the arms, fists and body (left alone while they're a monster: the monster look wins)
   if (hidden) return;
-  const bad = L >= 35;
+  const bad = L >= 35 && !(off & 4);
   const mats = [arms[0].mat, ...fists.map(f => f.material), ...((avatar && avatar.userData.mats) || [])];
   let undone = false;
   for (const m of mats) if (corrupt(m, bad, t)) undone = true;
@@ -5774,15 +6048,15 @@ function monsterNear() {
 let peerBeat = 0;
 function mutTick(dt) {
   const t = performance.now()/1000;
-  if (mode) mutLook(ME_KEY, myArms, hands.map(h => h.mesh), null, myLevel, myColor, meMonster, dt, t, i => handVel(i).length());
+  if (mode) mutLook(ME_KEY, myArms, hands.map(h => h.mesh), null, myLevel, myColor, meMonster, dt, t, i => handVel(i).length(), myLookOff);
   for (const p of peers.values()) {
     const u = p.avatar.userData;
     const hid = !p.has || !!u.look || !p.avatar.visible;
-    mutLook(p, p.arms, p.hands, p.avatar, p.level || 1, p.color, hid, dt, t, i => { const pv = (p.mutPrev ||= [p.hands[0].position.clone(), p.hands[1].position.clone()]); const v = p.hands[i].position.distanceTo(pv[i])/Math.max(dt, 1e-3); pv[i].copy(p.hands[i].position); return v; });
+    mutLook(p, p.arms, p.hands, p.avatar, p.level || 1, p.color, hid, dt, t, i => { const pv = (p.mutPrev ||= [p.hands[0].position.clone(), p.hands[1].position.clone()]); const v = p.hands[i].position.distanceTo(pv[i])/Math.max(dt, 1e-3); pv[i].copy(p.hands[i].position); return v; }, p.lookOff || 0);
   }
   if (!mode || !ac) return;
   // my heartbeat: about 66 bpm calm, up to 150 when something is close
-  if (myLevel >= 10 && !meMonster && !dead) {
+  if (myLevel >= 10 && !meMonster && !dead && !(myLookOff & 8)) {
     const d = monsterNear(), fear = near(d, 14);
     beatRate = 0.9 - fear*0.5;
     if (t > beatAt) { beatAt = t + beatRate; heartSound(0.12 + fear*0.25); if (fear > 0.3) for (const h of hands) pulse(h, 0.1 + fear*0.3, 40); }
@@ -5790,7 +6064,7 @@ function mutTick(dt) {
   // infected players near you: their heartbeat, faint
   if (t > peerBeat) {
     peerBeat = t + 0.85; let v = 0;
-    for (const p of peers.values()) if (p.has && (p.level || 1) >= 10 && !p.avatar.userData.look) v = Math.max(v, near(p.avatar.position.distanceTo(eyeH), 3)*0.12);
+    for (const p of peers.values()) if (p.has && (p.level || 1) >= 10 && !p.avatar.userData.look && !((p.lookOff || 0) & 8)) v = Math.max(v, near(p.avatar.position.distanceTo(eyeH), 3)*0.12);
     if (v > 0.01) heartSound(v);
   }
 }
@@ -5960,7 +6234,7 @@ function lootTick(dt) {
       let best = null, bd = 0.22;
       for (const L of loot) if (L.on && L.hand < 0) { const d = h.last.distanceTo(L.g.position.clone().setY(L.g.position.y + 0.08)); if (d < bd) { bd = d; best = L; } }
       if (best) {
-        best.hand = i; handLoot[i] = best; pulse(h, 0.5, 60);
+        best.hand = i; handLoot[i] = best; holdGrab(best.g, h); pulse(h, 0.5, 60);
         if (!best.lifted) { best.lifted = true; alarmFor(best.S); }
         if (ac) tone('triangle', 300, 420, ac.currentTime, 0.08, 0.06);
       }
@@ -5979,13 +6253,14 @@ function lootTick(dt) {
     L.tag.visible = L.hand < 0;
     if (L.hand >= 0) {
       if (!can) { handLoot[L.hand] = null; L.hand = -1; L.vy = 0; L.back = now + 90000; continue; }
-      const h = hands[L.hand]; L.g.position.copy(h.last); L.g.position.y -= 0.1; camera.getWorldDirection(lootDir); L.g.rotation.y = Math.atan2(-lootDir.x, -lootDir.z);
+      holdApply(L.g, hands[L.hand]);
       if (isSafe(L.g.position)) { handLoot[L.hand] = null; sellLoot(L); }
       continue;
     }
     if (L.lifted) {   // dropped somewhere: it falls, and if it lands in a safe zone it still counts
       const floor = groundAt(L.g.position.x, L.g.position.z, L.g.position.y + 0.3);
       if (L.g.position.y > floor + 0.001) { L.vy -= 9.8*dt; L.g.position.y = Math.max(floor, L.g.position.y + L.vy*dt); }
+      else if (L.g.rotation.x || L.g.rotation.z) { lootE.setFromQuaternion(L.g.quaternion, 'YXZ'); L.g.rotation.set(0, lootE.y, 0); }   // landed: it settles upright
       if (isSafe(L.g.position) && mode) { sellLoot(L); continue; }
       if (now > L.back) lootHome(L, 20000);   // left lying around too long: the store gets it back
     }
@@ -6047,7 +6322,7 @@ function bagTick(can, now, dt = 1/60) {
   const overShoulder = h => h.last.distanceTo(bagSh) < 0.3 && bagTo.copy(h.last).sub(bagHead).dot(bagFwd) < 0.04;
   for (let i = 0; i < 2; i++) {
     const h = hands[i], g = can && gripOf(h) && !armGone(h) && !handLoot[i] && !coinHeld[i] && hamHand !== i;
-    if (g && !BAG.gripWas[i] && BAG.hand < 0 && (BAG.down ? h.last.distanceTo(BAG.g.position) < 0.3 : overShoulder(h))) { BAG.hand = i; pulse(h, 0.7, 80); }
+    if (g && !BAG.gripWas[i] && BAG.hand < 0 && (BAG.down ? h.last.distanceTo(BAG.g.position) < 0.3 : overShoulder(h))) { BAG.hand = i; holdGrab(BAG.g, h); pulse(h, 0.7, 80); }
     if (!g && BAG.hand === i) {
       BAG.hand = -1; pulse(h, 0.4, 50);
       if (overShoulder(h)) BAG.down = false;
@@ -6060,8 +6335,8 @@ function bagTick(can, now, dt = 1/60) {
   }
   if (!can) { BAG.hand = -1; if (!mode || meMonster) BAG.down = false; }
   if (BAG.down && BAG.g.position.distanceTo(bagHead) > 60) BAG.down = false;   // left far behind: it finds its way back to you
-  if (BAG.hand >= 0) {                     // in your hand, hanging by its top strap
-    BAG.g.position.copy(hands[BAG.hand].last); BAG.g.position.y -= 0.2; BAG.g.rotation.set(0, yaw, 0);
+  if (BAG.hand >= 0) {                     // in your hand, held wherever you grabbed it
+    holdApply(BAG.g, hands[BAG.hand]);
   } else if (BAG.down) {                   // put down: it drops to the floor and stays there
     const floor = groundAt(BAG.g.position.x, BAG.g.position.z, BAG.g.position.y + 0.3) + 0.17;
     if (BAG.g.position.y > floor + 0.001) { BAG.vy -= 9.8*dt; BAG.g.position.y = Math.max(floor, BAG.g.position.y + BAG.vy*dt); } else BAG.vy = 0;
@@ -6153,7 +6428,7 @@ renderer.setAnimationLoop(() => {
     // fingers follow the grip and trigger
     const g = h.gp ? (h.gp.buttons[1]?.value || 0) : (h.simGrip ? 1 : 0), t = h.gp ? (h.gp.buttons[0]?.value || 0) : 0, u = h.mesh.userData, k = Math.min(1, dt*20);
     setHandCurl(h.mesh, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k);
-    h.tip.set(0, -0.124, -0.0295).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
+    h.tip.set(0, -0.124, -0.0155).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
   }
   myArms.forEach((a, i) => { a.upper.visible = !!mode; a.fore.visible = !!mode && !armGone(hands[i]); });
   if (mode) {
@@ -6168,7 +6443,7 @@ renderer.setAnimationLoop(() => {
   monMenuTick(dt); sawTick(dt);
   modMenuTick(dt); storeLightTick(dt); hammerTick(dt);
   cosTick();
-  accTick(dt);
+  accTick(dt); wardTick(dt); mirrorTick();
   goreTick(dt);
   xpTick(dt); artTick(dt); mutTick(dt); lootTick(dt);
   limbTick(dt);
