@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b68';   // bump on every upload: players on older copies get updated
+const BUILD = 'b69';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1494,7 +1494,7 @@ function stepVR(dt) {
       firstIt[i].copy(h.wasTouch ? h.last : tC).sub(tA);
       vel.set(0, 0, 0);
       col[i] = true;
-      if (!h.wasTouch) pulse(h, 0.35, 20);
+      if (!h.wasTouch) { pulse(h, 0.35, 20); const now = performance.now(), sp = handVel(i).length(); if (sp > 0.4 && now - stepLast[i] > 110) { stepLast[i] = now; stepSound(clamp(0.15 + sp*0.1, 0.15, 0.6), i ? 0.35 : -0.35); } }
     }
   });
   const both = (col[0] || hands[0].wasTouch) && (col[1] || hands[1].wasTouch);
@@ -1677,6 +1677,48 @@ function roar() {
   if (!ac) return; const t = ac.currentTime;
   tone('sawtooth', 140, 45, t, 1.6, 0.25, 900); tone('sawtooth', 147, 48, t, 1.6, 0.2, 700); tone('square', 70, 30, t, 1.2, 0.2, 300);
   scream();
+}
+let stepLast = [0, 0];
+function stepSound(vol, pan = 0) {
+  if (!ac || vol < 0.02) return;
+  const t = ac.currentTime, out = ac.createStereoPanner ? ac.createStereoPanner() : null;
+  if (out) { out.pan.value = clamp(pan, -1, 1); out.connect(master); }
+  const dest = out || master, f = 0.9 + Math.random()*0.25;
+  const o = ac.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(150*f, t); o.frequency.exponentialRampToValueAtTime(55*f, t + 0.09);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55*vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+  o.connect(g).connect(dest); o.start(t); o.stop(t + 0.15);
+  const o2 = ac.createOscillator(); o2.type = 'triangle';   // the slap of the palm on top
+  o2.frequency.setValueAtTime(320*f, t); o2.frequency.exponentialRampToValueAtTime(140*f, t + 0.035);
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+  const g2 = ac.createGain(); g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(0.25*vol, t + 0.003); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o2.connect(lp).connect(g2).connect(dest); o2.start(t); o2.stop(t + 0.07);
+}
+// does a sphere here touch any wall or floor? (for other players' hands, which we only see, not simulate)
+function touchesWorld(p, r) {
+  for (const b of boxes) {
+    if (b.off || b.mon || b.staff) continue;
+    const mn = b.min, mx = b.max;
+    if (p.x < mn.x - r || p.x > mx.x + r || p.y < mn.y - r || p.y > mx.y + r || p.z < mn.z - r || p.z > mx.z + r) continue;
+    const dx = p.x - clamp(p.x, mn.x, mx.x), dy = p.y - clamp(p.y, mn.y, mx.y), dz = p.z - clamp(p.z, mn.z, mx.z);
+    if (dx*dx + dy*dy + dz*dz < r*r) return true;
+  }
+  return false;
+}
+const stpV = new V3(), stpR = new V3();
+function peerStep(p, i, dt) {
+  const h = p.hands[i].position, S = (p.stepS ||= [{ on: false, prev: h.clone(), t: 0 }, { on: false, prev: h.clone(), t: 0 }])[i];
+  const sp = h.distanceTo(S.prev)/Math.max(dt, 1e-3); S.prev.copy(h);
+  headWorld(stpV); const d = h.distanceTo(stpV);
+  if (d > 16 || !p.avatar.visible) { S.on = false; return; }
+  const on = touchesWorld(h, 0.085), now = performance.now();
+  if (on && !S.on && sp > 0.5 && now - S.t > 120) {
+    S.t = now;
+    camera.getWorldDirection(stpR); const rx = -stpR.z, rz = stpR.x;   // (the camera's right)
+    const pan = ((h.x - stpV.x)*rx + (h.z - stpV.z)*rz)/Math.max(d, 0.5);
+    stepSound(clamp(0.12 + sp*0.08, 0.12, 0.5)*clamp(1 - d/16, 0, 1)*clamp(1.6/Math.max(d, 1), 0.15, 1), pan);
+  }
+  S.on = on;
 }
 function thud() { if (ac) tone('sine', 90, 35, ac.currentTime, 0.25, 0.35); }
 // ---------- cosmetics: bought with coins in the ACCESSORIES store, saved on this headset ----------
@@ -4962,6 +5004,7 @@ function netTick(dt) {
     p.hp = (p.hp || 0) + ((p.tPitch || 0) - (p.hp || 0))*k; p.hr = (p.hr || 0) + ((p.tRoll || 0) - (p.hr || 0))*k;
     neckFollow(p.avatar, p.hy, p.hp, p.hr, dt);
     p.hands[0].position.lerp(p.tL, k); p.hands[1].position.lerp(p.tR, k);
+    if (ac && mode && p.has) { peerStep(p, 0, dt); peerStep(p, 1, dt); }
     if (p.hasQ) { p.hands[0].quaternion.slerp(p.tQ[0], k); p.hands[1].quaternion.slerp(p.tQ[1], k); }   // their wrists
     else { wristYaw.setFromAxisAngle(Y_UP, p.avatar.rotation.y).multiply(HAND_FWD); p.hands[0].quaternion.copy(wristYaw); p.hands[1].quaternion.copy(wristYaw); }
     if (p.tC) for (let i = 0; i < 2; i++) { const u = p.hands[i].userData; setHandCurl(p.hands[i], u.cg + (p.tC[i*2] - u.cg)*k, u.ct + (p.tC[i*2 + 1] - u.ct)*k); }
