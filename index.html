@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b71';   // bump on every upload: players on older copies get updated
+const BUILD = 'b72';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -965,7 +965,7 @@ const CLAW_MAT = new THREE.MeshLambertMaterial({ color: '#1a0c0c', emissive: '#5
 const WRIST_AT = new V3(0, 0.056, 0.004);   // where the forearm joins, on the opposite side of the palm from the fingers
 const HAND_KN = -0.044;   // the knuckles
 // fingers: z, thickness, length of each of the two segments. Three digits in all, cartoon style: two big fingers and the thumb
-const HAND_F = [[-0.0155, 0.0185, 0.043, 0.035], [0.0225, 0.0185, 0.041, 0.033]], NF = HAND_F.length, NP = 3 + 2*NF;
+const HAND_F = [[-0.0185, 0.0168, 0.043, 0.035], [0.0255, 0.0168, 0.041, 0.033]], NF = HAND_F.length, NP = 3 + 2*NF;
 // in the right hand's frame (the left is its mirror): fingers point -Y, the palm faces -X, thumb and index finger on the -Z side
 const HAND_J = HAND_F.map(([z, r, a, b]) => [new V3(0.001, HAND_KN, z), new V3(-0.004, HAND_KN - a, z), new V3(-0.009, HAND_KN - a - b, z)]);
 const HAND_TH = [new V3(-0.006, 0.014, -0.03), new V3(-0.019, -0.006, -0.056), new V3(-0.026, -0.03, -0.069)];
@@ -1054,7 +1054,7 @@ function handGeo(side, fine) {
     // each point follows the bones of the parts it's nearest, blended where they meet
     handParts(P.getX(v)*side, P.getY(v), P.getZ(v), d);
     let mn = Infinity; for (let i = 0; i < NP; i++) mn = Math.min(mn, d[i]);
-    const w = Array.from(d, (x, i) => [Math.exp(-(x - mn)/0.0035), i]).sort((a, b) => b[0] - a[0]).slice(0, 4), sum = w.reduce((t, a) => t + a[0], 0);
+    const w = Array.from(d, (x, i) => [Math.exp(-(x - mn)/0.0018), i]).sort((a, b) => b[0] - a[0]).slice(0, 4), sum = w.reduce((t, a) => t + a[0], 0);
     w.forEach(([ww, i], k) => { si[v*4 + k] = i; sw[v*4 + k] = ww/sum; });
     // a leathery bare palm and finger pads, fur on the back of the hand
     c.copy(fur).lerp(skin, Math.max(0, Math.min(1, (-N.getX(v)*side - 0.1)*2.5)));
@@ -2066,7 +2066,7 @@ function makeCigar() {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ff7a30', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
   glow.scale.setScalar(0.04); glow.position.x = 0.094; g.add(glow);
   // between the two fingers, just past the knuckles: the lit end out past the back of the hand, the other toward the palm
-  g.position.set(-0.004, -0.062, 0.0035);
+  g.position.set(-0.006, -0.094, 0.0035);   // up between the two fingers, near the tips
   g.userData = { ember, glow, draw: 0, out: 0, outT: 0, wisp: 0 };
   return g;
 }
@@ -2103,25 +2103,26 @@ function cigarFor(S, hand, head, on, dt) {
   // and a thin wisp curling off the lit end
   if ((u.wisp -= dt) <= 0) { u.wisp = 0.22 + Math.random()*0.15; c.localToWorld(cgA.set(0.095, 0, 0)); smokePuff(cgA, cgB.set((Math.random() - 0.5)*0.03, 0.12, (Math.random() - 0.5)*0.03), 1.4, 0.012, 0.07, 0.4); }
 }
+const VAPE_LABEL = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
+  const gr = x.createLinearGradient(0, 0, 256, 128); gr.addColorStop(0, '#ffa6da'); gr.addColorStop(1, '#d23c92'); x.fillStyle = gr; x.fillRect(0, 0, 256, 128);
+  x.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 9; i++) { x.beginPath(); x.arc((i*61) % 256, 18 + (i*37) % 100, 9 + (i % 3)*4, 0, 7); x.fill(); }
+  x.fillStyle = '#ffffff'; x.font = '900 34px Nunito, Arial, sans-serif'; x.textAlign = 'center'; x.fillText('BUBBLEGUM', 128, 62);
+  x.font = '800 20px Nunito, Arial, sans-serif'; x.fillText('ICE  5000', 128, 96);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+// a disposable box vape: about 7 cm tall, 8 long, 2.4 thick, lying across the palm, mouthpiece out by the thumb
 function makeVape(sd) {
   const g = new THREE.Group(), X = x => x*sd;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.095, 12), shiny('#ff5fb4', '#ffffff', 80, '#3a0a24'));
-  body.rotation.z = Math.PI/2; body.position.x = X(0.03); g.add(body);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.0098, 0.0098, 0.03, 12), new THREE.MeshPhongMaterial({ color: '#ffc0e6', transparent: true, opacity: 0.6, shininess: 120, specular: '#ffffff' }));
-  tank.rotation.z = Math.PI/2; tank.position.x = X(-0.025); g.add(tank);
-  const juice = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.026, 10), lam('#ff7ac8', '#ff3a9a', 0.4));
-  juice.rotation.z = Math.PI/2; juice.position.x = X(-0.025); g.add(juice);
-  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0075, 0.016, 10), shiny('#1a1a1e', '#888888', 60));
-  tip.rotation.z = sd*Math.PI/2; tip.position.x = X(-0.048); g.add(tip);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0096, 0.0096, 0.004, 12), shiny('#d8d8e0', '#ffffff', 90));
-  cap.rotation.z = Math.PI/2; cap.position.x = X(0.078); g.add(cap);
-  const led = new THREE.Mesh(new THREE.CylinderGeometry(0.0099, 0.0099, 0.003, 12), new THREE.MeshBasicMaterial({ color: '#5a1a3a' }));
-  led.rotation.z = Math.PI/2; led.position.x = X(0.07); g.add(led);
-  g.position.set(-0.004*sd, -0.062, 0.0035);
-  g.userData = { led, draw: 0, out: 0, outT: 0, lip: new V3(X(-0.056), 0, 0) };
+  const shell = shiny('#ff5fb4', '#ffffff', 70, '#2a0618');
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.046, 0.08), shell));
+  for (const y of [0.023, -0.023]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 12), shell); r.rotation.x = Math.PI/2; r.position.y = y; g.add(r); }   // rounded top and bottom
+  for (const sx of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.074, 0.044), new THREE.MeshLambertMaterial({ map: VAPE_LABEL })); f.rotation.y = sx*Math.PI/2; f.position.x = sx*0.0123; g.add(f); }   // the label on both faces
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.016), shiny('#18181c', '#888888', 60)); tip.position.z = -0.048; g.add(tip);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 0.002), new THREE.MeshBasicMaterial({ color: '#5a1a3a' })); led.position.z = 0.0405; g.add(led);
+  // in front of the palm, where the fingers close round it
+  g.position.set(X(-0.028), -0.058, 0.004);
+  g.userData = { led, draw: 0, out: 0, outT: 0, lip: new V3(0, 0, -0.058) };
   return g;
-}
-function vapeFor(S, hand, head, on, dt, sd) {
+}function vapeFor(S, hand, head, on, dt, sd) {
   if (!on) { if (S.vape) { S.vape.removeFromParent(); S.vape = null; } return; }
   if (!S.vape || S.vape.parent !== hand) { S.vape?.removeFromParent(); S.vape = makeVape(sd); hand.add(S.vape); }
   const c = S.vape, u = c.userData;
@@ -2196,7 +2197,7 @@ let myExtra = (stored('cc_extra') || '').split(',').map(Number).filter(n => COSM
 let myLookOff = (+stored('cc_lookoff') || 0) & 15;   // mutation looks you've hidden
 // p: how many players I can see (me included), j: when I joined this room. Newcomers use these to tell if a lobby is full.
 let joinedAt = 0;
-const myProf = () => ({ n: myName, c: myColor, k: myHat, f: myFace, x: myExtras().slice(0, 40), o: myLookOff, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
+const myProf = () => ({ m: curMap, n: myName, c: myColor, k: myHat, f: myFace, x: myExtras().slice(0, 40), o: myLookOff, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
 function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); store('cc_face', String(myFace)); store('cc_extra', myExtra.join(',')); }
 const COIN_GEO = new THREE.CylinderGeometry(0.055, 0.055, 0.012, 22).rotateX(Math.PI/2);
 // a vanilla: a cream-coloured coin with a V on it, rimmed in gold
@@ -2380,7 +2381,7 @@ function drawWrist() {
     text(who(CALL.peer), 128, 106, '900 30px Nunito, sans-serif', '#fff');
     btn(40, 160, 176, 62, 'CANCEL', '#b02020', () => callHang());
   } else if (WATCH.page === 'list') {
-    const list = [...peers.values()].filter(p => p.has && !CALL.mem.has(p.id)), per = 3, pages = Math.max(1, Math.ceil(list.length/per));
+    const list = [...peers.values()].filter(p => p.alive && !CALL.mem.has(p.id)), per = 3, pages = Math.max(1, Math.ceil(list.length/per));
     WATCH.lp = Math.min(WATCH.lp, pages - 1);
     text(CALL.st === 'on' ? 'ADD WHO?' : 'CALL WHO?', 128, 38, '900 22px Nunito, sans-serif', '#3cff7a');
     if (!list.length) text('Nobody else to call', 128, 110, '800 19px Nunito, sans-serif', '#b0b8b0');
@@ -2885,7 +2886,14 @@ function mirAvatar() {   // rebuilt whenever what you look like changes
   MIRROR.key = key; if (MIRROR.av) scene.remove(MIRROR.av);
   const av = makeAvatar(myColor, ''); av.userData.label.visible = false; wearAll(av); av.visible = false; scene.add(av); MIRROR.av = av;
 }
-const mirDraw = mirGlass.onBeforeRender, MIR_GREEN = new THREE.Color('#14c43c');
+const mirDraw = mirGlass.onBeforeRender, MIR_BG = new THREE.Color('#000000');
+const MIR_DOTS = (() => {   // only seen in the mirror
+  const pts = [], sp = 0.14;
+  for (let x = MIR.x - 7; x <= MIR.x + 7; x += sp) for (let z = MIR.z; z <= MIR.z + 12; z += sp) pts.push(x, 0.012, z);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: '#8fe0d8', size: 0.022, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }));
+  m.visible = false; m.frustumCulled = false; scene.add(m); return m;
+})();
 mirGlass.onBeforeRender = function (...a) {
   // It's drawn at most once a frame (not once per eye), and only every other frame: in a headset that's a quarter of the
   // work. Too far away to make out, it isn't drawn at all and keeps its last picture.
@@ -2894,11 +2902,12 @@ mirGlass.onBeforeRender = function (...a) {
   const av = MIRROR.av, cv = camera.visible;
   if (av && !meMonster) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
   // in the mirror it's just the players, in front of plain green (and that's much less to draw)
-  const keep = new Set([rig, av, SMOKE.g, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
+  MIR_DOTS.visible = curMap === 'mall';
+  const keep = new Set([rig, av, SMOKE.g, MIR_DOTS, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
   for (const p of peers.values()) { keep.add(p.avatar); p.hands.forEach(m => keep.add(m)); p.arms.forEach(a => { keep.add(a.upper); keep.add(a.fore); }); }
   const fx = scene.children.filter(o => o.visible && !o.isLight && !keep.has(o) && o !== this), fv = fx.map(() => true); for (const o of fx) o.visible = false;
-  const bg = scene.background, fog = scene.fog; scene.background = MIR_GREEN; scene.fog = null;
-  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; }
+  const bg = scene.background, fog = scene.fog; scene.background = MIR_BG; scene.fog = null;
+  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; MIR_DOTS.visible = false; }
 };
 const mirE = new THREE.Euler(), mirQ = new THREE.Quaternion();
 function mirrorTick(dt) {
@@ -3248,7 +3257,7 @@ function prey() {
   for (const p of peers.values()) if (p.has && !(deadUntil.get(p.id) > now)) out.push({ id: p.id, head: p.tHead });
   return out;
 }
-const isLeader = () => [selfId, ...peers.keys()].sort()[0] === selfId;
+const isLeader = () => [selfId, ...[...peers.values()].filter(p => (p.map || 'mall') === curMap).map(p => p.id)].sort()[0] === selfId;   // (each map's monster is run by someone on that map)
 const lkEye = new V3(), lkFwd = new V3();
 function lurkBrain(dt) {
   const now = performance.now();
@@ -3550,7 +3559,7 @@ function spiderScare(fwdX, fwdZ, rX, rZ, now) {
 const lkHang = out => { const d = lkSpider ? 2.0 : 0.95; return out.set(LK.pos.x - Math.sin(LK.yaw)*d, LK.pos.y + (lkSpider ? 1.85 : 1.7), LK.pos.z - Math.cos(LK.yaw)*d); };
 function startKill(id, head) {
   beginKill(id, head);
-  sendEat?.({ v: id, x: head.x, y: head.y, z: head.z });
+  sendEat?.({ m: curMap, v: id, x: head.x, y: head.y, z: head.z });
 }
 function beginKill(id, head) {
   LK.kill = { v: id, t0: performance.now(), vpos: new V3(head.x, head.y, head.z), bit: 0, chew: 0 };
@@ -3630,7 +3639,7 @@ function lurkTick(dt) {
   if (room === null || isLeader()) {
     lurkBrain(dt);
     LK.sendT -= dt;
-    if (LK.sendT <= 0 && sendLurk && peers.size) { LK.sendT = 0.1; sendLurk({ p: [r3(LK.pos.x), r3(LK.pos.y), r3(LK.pos.z), r3(LK.yaw), r3(LK.speed)], s: LK.st, g: LK.tgt, w: LK.cue }); }
+    if (LK.sendT <= 0 && sendLurk && peers.size) { LK.sendT = 0.1; sendLurk({ m: curMap, p: [r3(LK.pos.x), r3(LK.pos.y), r3(LK.pos.z), r3(LK.yaw), r3(LK.speed)], s: LK.st, g: LK.tgt, w: LK.cue }); }
     LK.net.copy(LK.pos); LK.netYaw = LK.yaw;
   } else {
     const k = 1 - Math.exp(-8*dt);
@@ -3746,7 +3755,7 @@ function resetLurker() {
 // While a player is the monster, the mall's own Lurker steps aside. One monster at a time per room.
 const MON_TIME = 180;
 const ripCool = new Map();
-const monsterOn = () => !!monsterId && (monsterId === selfId || peers.has(monsterId));
+const monsterOn = () => !!monsterId && (monsterId === selfId || !!peers.get(monsterId)?.has);
 // the other players actually here (not just connecting)
 const othersHere = () => { let n = 0; for (const p of peers.values()) if (p.has) n++; return n; };
 const ALONE_MSG = 'You need another player in the server to be the monster.';
@@ -5088,7 +5097,7 @@ async function connect(roomName) {
     [sendProf, getProf] = action('prof');
     let getLurk; [sendLurk, getLurk] = action('lurk');
     getLurk(d => {
-      if (!d || !Array.isArray(d.p) || d.p.length < 5 || !d.p.every(Number.isFinite)) return;
+      if (!d || !Array.isArray(d.p) || d.p.length < 5 || !d.p.every(Number.isFinite) || (d.m || 'mall') !== curMap) return;
       LK.net.set(d.p[0], d.p[1], d.p[2]); LK.netYaw = d.p[3];
       if (!LK.kill) { LK.speed = d.p[4]; LK.st = String(d.s || 'wander'); LK.tgt = typeof d.g === 'string' ? d.g : null; lkCue(d.w === 1 || d.w === 2 || d.w === 3 ? d.w : 0); }
     });
@@ -5096,7 +5105,7 @@ async function connect(roomName) {
     let getRip; [sendRip, getRip] = action('rip'); getRip((d, id) => onRip(d, id));
     let getSplit; [sendSplit, getSplit] = action('split'); getSplit((d, id) => { if (d && (d.kind === 'crush' || d.kind === 'arm' ? d.id === id : (id === monsterId && (d.by === id || (d.saw && d.kind === 'half'))))) goreEffect(d, id); });
     let getEat; [sendEat, getEat] = action('eat');
-    getEat(d => { if (d && typeof d.v === 'string' && [d.x, d.y, d.z].every(Number.isFinite) && !LK.kill) beginKill(d.v, d); });
+    getEat(d => { if (d && (d.m || 'mall') === curMap && typeof d.v === 'string' && [d.x, d.y, d.z].every(Number.isFinite) && !LK.kill) beginKill(d.v, d); });
     let getCheek; [sendCheek, getCheek] = action('cheek');
     getCheek((d, id) => onCheekMsg(d, id));
     let getGate; [sendGate, getGate] = action('gate');
@@ -5108,7 +5117,7 @@ async function connect(roomName) {
     let getTool; [sendTool, getTool] = action('tool'); getTool((d, id) => { const p = addPeer(id); p.toolH = d && (d.h === 0 || d.h === 1) ? d.h : -1; p.toolK = d?.k === 'ban' ? 'ban' : 'kick'; });
     let getHold; [sendHold, getHold] = action('hold'); getHold((d, id) => setPeerHold(addPeer(id), d));
     let getRevk; [sendRevk, getRevk] = action('revk'); getRevk(d => onRevk(d));   // the owner took someone's admin powers away (any game passes these on)
-    let getMapC; [sendMapC, getMapC] = action('mapc'); getMapC(d => { if (d && typeof d.m === 'string' && MAPS[d.m]) chooseMap(d.m, true); });   // a friend took the room to another map
+    let getMapC; [sendMapC, getMapC] = action('mapc'); getMapC(() => {});   // (older games used this to drag the whole room to another map: now everyone picks their own)
     addStreamTo = (s, id) => oldApi ? room.addStream(s, id) : room.addStream(s, id ? { target: id } : {});
     removeStreamAll = s => room.removeStream(s);
     roomEvent('onPeerStream', (stream, id) => attachVoice(id, stream));
@@ -5124,7 +5133,7 @@ async function connect(roomName) {
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
-    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l, d?.f, d?.o); p.xRaw = Array.isArray(d?.x) ? d.x.slice(0, 40).map(Number).filter(n => COSMETICS[n]) : []; peerExtras(p); if (/^[0-9a-f]{64}$/.test(d?.dk || '')) p.devPub = d.dk; p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
+    getProf((d, id) => { const p = addPeer(id); p.map = MAPS[d?.m] ? d.m : 'mall'; peerMapSync(p); setProfile(p, d?.n, d?.c, d?.k, d?.l, d?.f, d?.o); p.xRaw = Array.isArray(d?.x) ? d.x.slice(0, 40).map(Number).filter(n => COSMETICS[n]) : []; peerExtras(p); if (/^[0-9a-f]{64}$/.test(d?.dk || '')) p.devPub = d.dk; p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
     getPose((d, id) => {
       if (!Array.isArray(d) || d.length < 10) return;
       const p = addPeer(id);
@@ -5132,7 +5141,7 @@ async function connect(roomName) {
       p.tL.set(d[4], d[5], d[6]); p.tR.set(d[7], d[8], d[9]); p.tPitch = Number.isFinite(d[10]) ? d[10] : 0; p.tRoll = Number.isFinite(d[23]) ? d[23] : 0;
       if (d.length >= 19 && d.slice(11, 19).every(Number.isFinite)) { p.tQ[0].set(d[11], d[12], d[13], d[14]).normalize(); p.tQ[1].set(d[15], d[16], d[17], d[18]).normalize(); if (!p.hasQ) { p.hands[0].quaternion.copy(p.tQ[0]); p.hands[1].quaternion.copy(p.tQ[1]); } p.hasQ = true; }
       if (d.length >= 23 && d.slice(19, 23).every(Number.isFinite)) p.tC = d.slice(19, 23).map(v => clamp(v, 0, 1));
-      if (!p.has) { p.has = true; p.avatar.position.copy(p.tHead); p.hands[0].position.copy(p.tL); p.hands[1].position.copy(p.tR); }
+      p.alive = true; peerMapSync(p);
     });
     setStatus('In room "' + roomName + '". Share the room code with friends.');
   } catch (e) {
@@ -5169,7 +5178,7 @@ function netTick(dt) {
     heldOverride(p);
     setMonsterLook(p, lookOf(p));
     poseArms(p.arms, p.avatar.position, p.avatar.rotation.y, [wristOf(p.hands[0], wrV[0]), wristOf(p.hands[1], wrV[1])], p.avatar.userData.monScale || 1);
-    const shown = !(p.hideUntil > performance.now());
+    const shown = p.has && !(p.hideUntil > performance.now());
     const ag = p.armGone || [0, 0], nowP = performance.now();
     p.avatar.visible = shown; p.hands.forEach((m, i) => m.visible = shown && !(ag[i] > nowP)); p.arms.forEach((a, i) => { a.upper.visible = shown; a.fore.visible = shown && !(ag[i] > nowP); });
   }
@@ -5253,6 +5262,12 @@ async function onOwn(d, id) {
 function peerExtras(p) {
   const want = (p.owner || p.admin) ? (p.xRaw || []) : [], key = want.join('.');
   if (p.xKey === key) return; p.xKey = key; wearExtras(p.avatar, want);
+}
+// is this player on my map? (p.has: seen, and here. p.alive: seen at all, wherever they are)
+function peerMapSync(p) {
+  const here = !!p.alive && (p.map || 'mall') === curMap;
+  if (here && !p.has) { p.avatar.position.copy(p.tHead); p.hands[0].position.copy(p.tL); p.hands[1].position.copy(p.tR); }
+  p.has = here;
 }
 function relabel(p) {
   peerExtras(p);
@@ -5978,7 +5993,7 @@ function voiceTick() {
   } else { L.setPosition(kA.x, kA.y, kA.z); L.setOrientation(lisF.x, lisF.y, lisF.z, lisU.x, lisU.y, lisU.z); }
   for (const p of peers.values()) {
     const v = p.voice; if (!v) continue;
-    v.g.gain.value = ADM.muted.has(p.id) ? 0 : 1.8;   // the owner muted them
+    v.g.gain.value = ADM.muted.has(p.id) || !p.has ? 0 : 1.8;   // the owner muted them (or they're on another map)
     v.cg.gain.value = CALL.st === 'on' && CALL.mem.has(p.id) && !ADM.muted.has(p.id) ? 1.5 : 0;
     setAudioPos(v.pan, p.avatar.position.x, p.avatar.position.y, p.avatar.position.z);
     // light up the name tag while someone is talking
@@ -6168,7 +6183,7 @@ async function goRoomNow(key, shown) {
   monsterId = null; drawPedestal();
   resetLurker();
   roomName = shown; joinedAt = Date.now();
-  await connect(key + mapSuffix());   // (the same room code on another map is another room)
+  await connect(key);   // (one room for every map: players on other maps are in it too, just somewhere else)
   if (room) room.__key = key;
   refreshBoard();
 }
@@ -7378,6 +7393,7 @@ function setMap(id) {
   loadMapMonster(id);
   lkSpider = M.lkG || null; lkMix = M.lkMix || null; lkRate = M.rate || null;
   resetLurker();
+  for (const p of peers.values()) peerMapSync(p);
   if (mode) respawn();
   for (const B of mapBoards) drawMapBoard(B);
   pcDraw();
@@ -7386,10 +7402,9 @@ function setMap(id) {
 function chooseMap(id, fromNet = false) {
   if (!MAPS[id] || id === curMap || banLeft()) return;
   const priv = !!room && !!roomName && !String(roomName).startsWith('PUBLIC');
-  if (!fromNet && priv) sendMapC?.({ m: id });
   setMap(id);
   flash((fromNet ? 'Your room moved to ' : 'Going to ') + MAPS[id].name + '...', 'rgba(30,60,110,.9)');
-  if (priv) goRoom(roomKey(), roomName); else if (room || matching) joinPublic();
+  sendProf?.(myProf());   // (same room, same server: everyone just learns you're on another map now)
 }
 // a monster with several animations: idle, walking, running, eating, blended as it changes
 function monAnim(M) {
@@ -7437,7 +7452,7 @@ function mapTick(dt) {
 function begin(m) {
   myArms.forEach(a => a.mat.emissive.set(myColor));
   mode = m;
-  if (!mapInit) { mapInit = true; setMap(stored('cc_map') || 'mall'); }
+  if (!mapInit) { mapInit = true; setMap('mall'); }   // (whatever map you left from, you come back to the mall's safe store)
   respawn();
   if (!room && !matching) { if (startRoom) switchRoom(startRoom); else joinPublic(); }
   refreshBoard();
@@ -7450,7 +7465,7 @@ async function startSession(session) {
   camera.rotation.set(0, 0, 0);
   $('splash').classList.add('gone');
   session.addEventListener('visibilitychange', () => { xrPaused = session.visibilityState !== 'visible'; if (!xrPaused) xrHold = 0.3; });
-  session.addEventListener('end', () => { xrPaused = false; mode = null; inSession = false; $('splash').classList.remove('gone'); splashUpdate(); });
+  session.addEventListener('end', () => { xrPaused = false; mode = null; if (curMap !== 'mall') setMap('mall'); inSession = false; $('splash').classList.remove('gone'); splashUpdate(); });
   if (micWanted && !micStream) enableMic();   // voice chat is on from the start; the first time, the headset asks to allow the mic
 }
 async function enterVR() {
@@ -8098,4 +8113,3 @@ refreshBoard();
 </script>
 </body>
 </html>
-<!-- b71 -->
