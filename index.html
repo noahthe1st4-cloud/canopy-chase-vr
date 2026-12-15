@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b72';   // bump on every upload: players on older copies get updated
+const BUILD = 'b73';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1078,12 +1078,13 @@ function makeHand(color, side = 1, fine = false) {
   return m;
 }
 // curl the fingers: g (grip) and t (trigger), 0 open to 1 closed. They bend toward the palm, at both joints.
-function setHandCurl(m, g, t) {
+function setHandCurl(m, g, t, th) {
   const u = m.userData, B = u.bones; if (!B) return;
-  u.cg = g; u.ct = t; const s = u.side;
+  if (th === undefined) th = u.cth || 0;
+  u.cg = g; u.ct = t; u.cth = th; const s = u.side;
   B[1].rotation.z = -s*t*1.1; B[2].rotation.z = -s*t*1.3;
   for (let f = 1; f < NF; f++) { B[1 + 2*f].rotation.z = -s*g*1.15; B[2 + 2*f].rotation.z = -s*g*1.35; }
-  B[NP - 2].rotation.y = s*g*0.5; B[NP - 1].rotation.y = s*g*0.7;
+  B[NP - 2].rotation.y = s*th*0.5; B[NP - 1].rotation.y = s*th*0.7;   // the thumb folds with A / X
 }
 // where a hand's wrist is in the world, for the forearm to end at
 function wristOf(m, out) { m.updateMatrixWorld(); return m.localToWorld(out.copy(WRIST_AT)); }
@@ -2886,7 +2887,11 @@ function mirAvatar() {   // rebuilt whenever what you look like changes
   MIRROR.key = key; if (MIRROR.av) scene.remove(MIRROR.av);
   const av = makeAvatar(myColor, ''); av.userData.label.visible = false; wearAll(av); av.visible = false; scene.add(av); MIRROR.av = av;
 }
-const mirDraw = mirGlass.onBeforeRender, MIR_BG = new THREE.Color('#000000');
+// a soft light from just above the mirror that's only on while the reflection is drawn, so your face shows in it
+// (your head lamp goes off for the reflection with everything else stuck to your head). Always in the scene, dimmed
+// to nothing the rest of the time: switching a light on and off would make every material rebuild.
+const mirLight = new THREE.PointLight('#fff2e6', 0, 6, 1); mirLight.position.set(MIR.x, MIR.y + 1.0, MIR.z + 0.9); scene.add(mirLight);
+const mirP = new V3(), mirDraw = mirGlass.onBeforeRender, MIR_BG = new THREE.Color('#000000');
 const MIR_DOTS = (() => {   // only seen in the mirror
   const pts = [], sp = 0.14;
   for (let x = MIR.x - 7; x <= MIR.x + 7; x += sp) for (let z = MIR.z; z <= MIR.z + 12; z += sp) pts.push(x, 0.012, z);
@@ -2897,17 +2902,18 @@ const MIR_DOTS = (() => {   // only seen in the mirror
 mirGlass.onBeforeRender = function (...a) {
   // It's drawn at most once a frame (not once per eye), and only every other frame: in a headset that's a quarter of the
   // work. Too far away to make out, it isn't drawn at all and keeps its last picture.
-  if (!MIRROR.near || MIRROR.drawn === MIRROR.frame || (MIRROR.frame & 1)) return;
+  if (!MIRROR.near) return;
   MIRROR.drawn = MIRROR.frame;
   const av = MIRROR.av, cv = camera.visible;
+  if (av) { camera.getWorldPosition(mirP); av.position.copy(mirP); av.updateMatrixWorld(true); }   // (where your head is this very frame, not last frame)
   if (av && !meMonster) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
   // in the mirror it's just the players, in front of plain green (and that's much less to draw)
   MIR_DOTS.visible = curMap === 'mall';
   const keep = new Set([rig, av, SMOKE.g, MIR_DOTS, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
   for (const p of peers.values()) { keep.add(p.avatar); p.hands.forEach(m => keep.add(m)); p.arms.forEach(a => { keep.add(a.upper); keep.add(a.fore); }); }
   const fx = scene.children.filter(o => o.visible && !o.isLight && !keep.has(o) && o !== this), fv = fx.map(() => true); for (const o of fx) o.visible = false;
-  const bg = scene.background, fog = scene.fog; scene.background = MIR_BG; scene.fog = null;
-  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; MIR_DOTS.visible = false; }
+  const bg = scene.background, fog = scene.fog; scene.background = MIR_BG; scene.fog = null; mirLight.intensity = 7;
+  try { mirDraw.apply(this, a); } finally { if (av) av.visible = false; camera.visible = cv; fx.forEach((o, i) => { o.visible = fv[i]; }); scene.background = bg; scene.fog = fog; MIR_DOTS.visible = false; mirLight.intensity = 0; }
 };
 const mirE = new THREE.Euler(), mirQ = new THREE.Quaternion();
 function mirrorTick(dt) {
@@ -5141,6 +5147,7 @@ async function connect(roomName) {
       p.tL.set(d[4], d[5], d[6]); p.tR.set(d[7], d[8], d[9]); p.tPitch = Number.isFinite(d[10]) ? d[10] : 0; p.tRoll = Number.isFinite(d[23]) ? d[23] : 0;
       if (d.length >= 19 && d.slice(11, 19).every(Number.isFinite)) { p.tQ[0].set(d[11], d[12], d[13], d[14]).normalize(); p.tQ[1].set(d[15], d[16], d[17], d[18]).normalize(); if (!p.hasQ) { p.hands[0].quaternion.copy(p.tQ[0]); p.hands[1].quaternion.copy(p.tQ[1]); } p.hasQ = true; }
       if (d.length >= 23 && d.slice(19, 23).every(Number.isFinite)) p.tC = d.slice(19, 23).map(v => clamp(v, 0, 1));
+      p.tTh = d.length >= 26 && Number.isFinite(d[24]) && Number.isFinite(d[25]) ? [clamp(d[24], 0, 1), clamp(d[25], 0, 1)] : null;   // their thumbs (older games: the thumb went with the grip)
       p.alive = true; peerMapSync(p);
     });
     setStatus('In room "' + roomName + '". Share the room code with friends.');
@@ -5162,7 +5169,7 @@ function netTick(dt) {
     const L = hands[0].last, Rh = hands[1].last;
     const qL = hands[0].mesh.quaternion, qR = hands[1].mesh.quaternion;   // wrist rotations
     neckE.setFromQuaternion(camera.getWorldQuaternion(neckQ), 'YXZ');      // (for the head's tilt)
-    sendPose([r3(tA.x), r3(tA.y), r3(tA.z), r3(y), r3(L.x), r3(L.y), r3(L.z), r3(Rh.x), r3(Rh.y), r3(Rh.z), r3(Math.asin(clamp(tB.y, -1, 1))), r3(qL.x), r3(qL.y), r3(qL.z), r3(qL.w), r3(qR.x), r3(qR.y), r3(qR.z), r3(qR.w), ...hands.map(h => [Math.round(h.mesh.userData.cg*100)/100, Math.round(h.mesh.userData.ct*100)/100]).flat(), r3(neckE.z)]);   // finger curls, then head tilt
+    sendPose([r3(tA.x), r3(tA.y), r3(tA.z), r3(y), r3(L.x), r3(L.y), r3(L.z), r3(Rh.x), r3(Rh.y), r3(Rh.z), r3(Math.asin(clamp(tB.y, -1, 1))), r3(qL.x), r3(qL.y), r3(qL.z), r3(qL.w), r3(qR.x), r3(qR.y), r3(qR.z), r3(qR.w), ...hands.map(h => [Math.round(h.mesh.userData.cg*100)/100, Math.round(h.mesh.userData.ct*100)/100]).flat(), r3(neckE.z), ...hands.map(h => Math.round((h.mesh.userData.cth || 0)*100)/100)]);   // finger curls, then head tilt
   }
   const k = 1 - Math.exp(-15*dt);
   for (const p of peers.values()) {
@@ -5174,7 +5181,7 @@ function netTick(dt) {
     if (ac && mode && p.has) { peerStep(p, 0, dt); peerStep(p, 1, dt); }
     if (p.hasQ) { p.hands[0].quaternion.slerp(p.tQ[0], k); p.hands[1].quaternion.slerp(p.tQ[1], k); }   // their wrists
     else { wristYaw.setFromAxisAngle(Y_UP, p.avatar.rotation.y).multiply(HAND_FWD); p.hands[0].quaternion.copy(wristYaw); p.hands[1].quaternion.copy(wristYaw); }
-    if (p.tC) for (let i = 0; i < 2; i++) { const u = p.hands[i].userData; setHandCurl(p.hands[i], u.cg + (p.tC[i*2] - u.cg)*k, u.ct + (p.tC[i*2 + 1] - u.ct)*k); }
+    if (p.tC) for (let i = 0; i < 2; i++) { const u = p.hands[i].userData, th = p.tTh ? p.tTh[i] : p.tC[i*2], th0 = u.cth || 0; setHandCurl(p.hands[i], u.cg + (p.tC[i*2] - u.cg)*k, u.ct + (p.tC[i*2 + 1] - u.ct)*k, th0 + (th - th0)*k); }
     heldOverride(p);
     setMonsterLook(p, lookOf(p));
     poseArms(p.arms, p.avatar.position, p.avatar.rotation.y, [wristOf(p.hands[0], wrV[0]), wristOf(p.hands[1], wrV[1])], p.avatar.userData.monScale || 1);
@@ -6880,7 +6887,11 @@ function buildTV(K) {
     const sid = wmat(col, sidingT, 1/2.4), WH = 4.4, HW = 4.5, shutM = wmat(shade(col, 0.45), louvreT, 1/1.4);
     bx(0, 0, 0, 9, WH, 9, sid);
     const roof = new THREE.Mesh(roofGeo, [sid, shingles]); roof.position.set(O.x + cx, O.y + WH, O.z + cz); K.g.add(roof); K.still.push(roof);
-    for (let k = 0; k < 4; k++) { const hw = 4.9*(1 - (0.7*k + 0.35)/2.8); K.solid(cx, WH + 0.7*k, cz, 2*hw, 0.7, 9.8); }
+    { const t = 0.16/Math.cos(ROOF_SL), top = WH + 2.8 + t, S = 0.12;   // the shingles' top surface sits t above the roof shape
+      for (let yt = WH - ROOF_OV*Math.sin(ROOF_SL) + t; yt <= top + 1e-6; yt += S) {
+        const hw = 4.9*(1 - (yt - WH - t)/2.8); if (hw < 0.12) break;
+        K.solid(cx, yt - S, cz, 2*hw, S, 9.8 + 0.5);
+      } }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(sx*HW, 0, sz*HW, 0.2, WH, 0.2, trimM, false);
     bx(0, WH - 0.12, HW + 0.02, 9.1, 0.14, 0.08, trimM, false);
     bx(2.5, WH, -2, 0.9, 3.4, 0.9, chimM);                                                                 // chimney
@@ -6959,7 +6970,10 @@ function buildTV(K) {
   const tree = (x, z) => {
     K.put(TRUNK, trunkM, x, 1.3, z); K.solid(x, 0, z, 0.36, 2.6, 0.36);
     for (const [dx, dy, dz, s] of [[0, 3.3, 0, 1.2], [0.7, 2.8, 0.4, 0.9], [-0.6, 2.9, -0.4, 0.85]]) { const b = K.put(BLOB, R3() < 0.5 ? leafM : leaf2, x + dx, dy, z + dz); b.scale.setScalar(s); b.rotation.set(R3()*3, R3()*3, 0); }
-    K.solid(x, 2.2, z, 2.4, 2.2, 2.4);
+    for (const [dx, dy, dz, sc] of [[0, 3.3, 0, 1.2], [0.7, 2.8, 0.4, 0.9], [-0.6, 2.9, -0.4, 0.85]]) {
+      const r = 1.2*sc*0.93;   // (about the blob's size where its faces are)
+      K.solid(x + dx, dy - 0.4*r, z + dz, 1.3*r, 0.8*r, 1.3*r); K.solid(x + dx, dy - 0.65*r, z + dz, 0.8*r, 1.3*r, 0.8*r);
+    }
   };
   for (const s of [-1, 1]) {
     for (const z of [24, 32, 40]) tree(s*8, z);
@@ -7020,7 +7034,7 @@ function buildTV(K) {
   K.box(TX, 0, TZ, 5.2, 1.2, 5.2, towerTrim); K.box(TX, 1.2, TZ, 4.0, 11.8, 4.0, towerM);
   K.box(TX, 6, TZ, 4.5, 0.3, 4.5, towerTrim); K.box(TX, 13, TZ, 4.6, 3.2, 4.6, towerTrim);
   const troof = K.put(new THREE.ConeGeometry(3.6, 4.0, 4), lam('#3a4a8a'), TX, 18.2, TZ); troof.rotation.y = Math.PI/4;
-  K.solid(TX, 16.2, TZ, 3.8, 1.2, 3.8); K.solid(TX, 17.4, TZ, 2.0, 1.2, 2.0);
+  for (let yt = 16.65, S = 0.15; yt < 20.1; yt += S) { const hw = (3.6/Math.SQRT2)*(1 - (yt - 16.2)/4.0); if (hw < 0.1) break; K.solid(TX, yt - S, TZ, 2*hw, S, 2*hw); }   // the spire: layers that follow its sides
   // modelled: a stepped plinth, brick corner piers, cornices that stick out (you can stand on them), a finial on the spire
   K.box(TX, 0, TZ, 6.4, 0.25, 6.4, towerTrim);
   for (const a of [-1, 1]) for (const b of [-1, 1]) K.box(TX + a*1.95, 1.2, TZ + b*1.95, 0.55, 11.8, 0.55, towerTrim);
@@ -8071,7 +8085,8 @@ renderer.setAnimationLoop(() => {
     else h.mesh.quaternion.copy(wristYaw).multiply(HAND_FWD);
     // fingers follow the grip and trigger
     const g = h.gp ? (h.gp.buttons[1]?.value || 0) : (h.simGrip ? 1 : 0), t = h.gp ? (h.gp.buttons[0]?.value || 0) : 0, u = h.mesh.userData, k = Math.min(1, dt*20);
-    setHandCurl(h.mesh, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k);
+    const bt = h.gp?.buttons?.[4], th = h.gp ? (bt?.pressed ? 1 : bt?.touched ? 0.3 : 0) : (h.simGrip ? 1 : 0), th0 = u.cth || 0;   // A / X: press to fold the thumb down (resting on it bends it a little)
+    setHandCurl(h.mesh, u.cg + (g - u.cg)*k, u.ct + (t - u.ct)*k, th0 + (th - th0)*k);
     h.tip.set(0, -0.124, -0.0155).multiply(h.mesh.scale).applyQuaternion(h.mesh.quaternion).add(h.mesh.position);
   }
   myArms.forEach((a, i) => { a.upper.visible = !!mode; a.fore.visible = !!mode && !armGone(hands[i]); });
