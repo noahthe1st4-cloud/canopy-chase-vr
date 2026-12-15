@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b69';   // bump on every upload: players on older copies get updated
+const BUILD = 'b70';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1729,7 +1729,9 @@ const COSMETICS = [null,
   { n: 'SOLDIER HELMET', c: 220 },
   // the funny ones, sold in the wardrobe in the safe store
   { n: 'PROPELLER CAP', c: 80 }, { n: 'CHICKEN', c: 150 }, { n: 'TRAFFIC CONE', c: 70 }, { n: 'RUBBER DUCK', c: 90 }, { n: 'PLUNGER', c: 110 },
-  { n: 'CLOWN NOSE', c: 30, s: 'f' }, { n: 'MUSTACHE', c: 50, s: 'f' }, { n: 'GOOGLY EYES', c: 60, s: 'f' }, { n: 'NERD GLASSES', c: 70, s: 'f' }, { n: 'PIZZA SLICE', c: 80, s: 'f' }];
+  { n: 'CLOWN NOSE', c: 30, s: 'f' }, { n: 'MUSTACHE', c: 50, s: 'f' }, { n: 'GOOGLY EYES', c: 60, s: 'f' }, { n: 'NERD GLASSES', c: 70, s: 'f' }, { n: 'PIZZA SLICE', c: 80, s: 'f' },
+  { n: 'CIGAR', c: 0, s: 'f', own: true }];   // (the owner's only: held in the right hand, see the cigar below)
+const CIGAR = COSMETICS.findIndex(C => C && C.n === 'CIGAR');
 const slotOf = i => COSMETICS[i]?.s || 'h';   // h: on your head, f: on your face. You can wear one of each
 let EYE_TEX = null, CAMO_TEX = null;
 // The gorilla head, measured: crown peaks at y 0.22 (z 0), the dome is about 0.18 high at its sides (x ±0.08),
@@ -2015,6 +2017,98 @@ function makeCosmetic(i) {
   }
   if (g.userData.anim) cosAnims.add(g);
   return g;
+}
+// ---- the owner's CIGAR. Held between the fingers of the right hand. Put the end to your mouth and it draws: the ember
+// glows. Take it away and the smoke comes back out of your mouth, drifting off and fading over a couple of seconds.
+// Everyone works it out for themselves from where your hand and head are, so everyone sees the same thing.
+const SMOKE_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  for (let k = 0; k < 7; k++) { const px = 32 + (Math.random() - 0.5)*18, py = 32 + (Math.random() - 0.5)*18, r = 12 + Math.random()*10;
+    const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(255,255,255,.6)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+  return new THREE.CanvasTexture(c);
+})();
+const SMOKE = { g: new THREE.Group(), pool: [], next: 0 };
+scene.add(SMOKE.g);
+for (let i = 0; i < 70; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE_TEX, color: '#c9c9cc', transparent: true, depthWrite: false, opacity: 0 }));
+  sp.visible = false; SMOKE.g.add(sp); SMOKE.pool.push({ sp, v: new V3(), life: 0, max: 1, s0: 0.04, s1: 0.3, a: 0.5 });
+}
+function smokePuff(pos, vel, life, s0, s1, a) {
+  const P = SMOKE.pool[SMOKE.next]; SMOKE.next = (SMOKE.next + 1) % SMOKE.pool.length;
+  P.sp.position.copy(pos); P.v.copy(vel); P.life = P.max = life; P.s0 = s0; P.s1 = s1; P.a = a; P.sp.visible = true; P.sp.material.rotation = Math.random()*6.28;
+}
+function smokeTick(dt) {
+  for (const P of SMOKE.pool) {
+    if (P.life <= 0) continue;
+    P.life -= dt; if (P.life <= 0) { P.sp.visible = false; continue; }
+    const k = 1 - P.life/P.max;
+    P.v.multiplyScalar(1 - 1.8*dt); P.v.y += 0.12*dt;                 // slows, and drifts up
+    P.sp.position.addScaledVector(P.v, dt);
+    P.sp.scale.setScalar(P.s0 + (P.s1 - P.s0)*Math.sqrt(k));
+    P.sp.material.opacity = P.a*(k < 0.1 ? k/0.1 : 1 - (k - 0.1)/0.9);
+    P.sp.material.rotation += dt*0.4;
+  }
+}
+const CIG_EMBER = new THREE.MeshBasicMaterial({ color: '#ff5a1a' });
+function makeCigar() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.13, 10), new THREE.MeshLambertMaterial({ color: '#6b3d1e' }));
+  body.rotation.z = Math.PI/2; body.position.x = 0.02; g.add(body);
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.0089, 0.0089, 0.014, 10), shiny('#b8141c', '#ffd06a', 50, '#3a0000'));
+  band.rotation.z = Math.PI/2; band.position.x = -0.022; g.add(band);
+  const gold = new THREE.Mesh(new THREE.CylinderGeometry(0.0091, 0.0091, 0.003, 10), shiny('#d4a020', '#fff0b0', 90));
+  gold.rotation.z = Math.PI/2; gold.position.x = -0.022; g.add(gold);
+  const ash = new THREE.Mesh(new THREE.CylinderGeometry(0.0083, 0.0085, 0.008, 10), new THREE.MeshLambertMaterial({ color: '#8a8580' }));
+  ash.rotation.z = Math.PI/2; ash.position.x = 0.088; g.add(ash);
+  const ember = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 10), CIG_EMBER.clone()); ember.rotation.y = Math.PI/2; ember.position.x = 0.0925; g.add(ember);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color: '#ff7a30', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 }));
+  glow.scale.setScalar(0.04); glow.position.x = 0.094; g.add(glow);
+  // between the two fingers, just past the knuckles: the lit end out past the back of the hand, the other toward the palm
+  g.position.set(-0.004, -0.062, 0.0035);
+  g.userData = { ember, glow, draw: 0, out: 0, outT: 0, wisp: 0 };
+  return g;
+}
+const cgA = new V3(), cgB = new V3(), cgM = new V3(), cgF = new V3(), cgQ = new THREE.Quaternion(), CIG_MOUTH = new V3(0, -0.075, -0.115), CIG_LIP = new V3(-0.048, 0, 0);
+// one smoker: hand mesh, a head object (its world transform is the head's) and whether they're holding one right now
+function cigarFor(S, hand, head, on, dt) {
+  if (!on) { if (S.cig) { S.cig.removeFromParent(); S.cig = null; } return; }
+  if (!S.cig || S.cig.parent !== hand) { S.cig?.removeFromParent(); S.cig = makeCigar(); hand.add(S.cig); }
+  const c = S.cig, u = c.userData;
+  c.visible = hand.visible;
+  if (!hand.visible) return;
+  head.updateMatrixWorld(); c.updateMatrixWorld();
+  head.localToWorld(cgM.copy(CIG_MOUTH));                     // the mouth
+  c.localToWorld(cgA.copy(CIG_LIP));                          // the end you put in it
+  const inMouth = cgA.distanceTo(cgM) < 0.085;
+  if (inMouth) u.draw = Math.min(3, u.draw + dt);             // drawing on it
+  else if (u.draw > 0.25) { u.out = Math.min(2.2, 0.7 + u.draw*0.55); u.outT = u.out; u.dens = Math.min(1, 0.4 + u.draw*0.3); u.draw = 0; }   // took it away: breathe out
+  else u.draw = Math.max(0, u.draw - dt);
+  // the ember: brighter while drawing
+  const hot = inMouth ? 0.6 + 0.4*Math.sin(performance.now()/90) : 0;
+  u.ember.material.color.setRGB(1, 0.32 + 0.4*hot, 0.08 + 0.2*hot);
+  u.glow.material.opacity = 0.45 + 0.5*hot; u.glow.scale.setScalar(0.04 + 0.03*hot);
+  // breathing it out, out of the mouth, the way the head faces
+  if (u.outT > 0) {
+    u.outT -= dt;
+    head.getWorldQuaternion(cgQ); cgF.set(0, -0.15, -1).applyQuaternion(cgQ);
+    const k = u.outT/u.out;                                    // (strong at first, trailing off)
+    S.acc = (S.acc || 0) + dt*22*(0.3 + 0.7*k);
+    while (S.acc >= 1) { S.acc -= 1;
+      cgB.copy(cgF).multiplyScalar(0.25 + 0.45*k).add(cgA.set((Math.random() - 0.5)*0.08, (Math.random() - 0.3)*0.06, (Math.random() - 0.5)*0.08));
+      smokePuff(cgM, cgB, 1.8 + Math.random()*0.9, 0.03, 0.22 + 0.15*u.dens, 0.75*u.dens*(0.55 + 0.45*k));
+    }
+  }
+  // and a thin wisp curling off the lit end
+  if ((u.wisp -= dt) <= 0) { u.wisp = 0.22 + Math.random()*0.15; c.localToWorld(cgA.set(0.095, 0, 0)); smokePuff(cgA, cgB.set((Math.random() - 0.5)*0.03, 0.12, (Math.random() - 0.5)*0.03), 1.4, 0.012, 0.07, 0.4); }
+}
+const MY_CIG = {};
+function cigarTick(dt) {
+  cigarFor(MY_CIG, hands[1].mesh, camera, !!mode && isOwner && myFace === CIGAR && !meMonster, dt);
+  for (const p of peers.values()) {
+    const u = p.avatar.userData;
+    cigarFor(p.cigS ||= {}, p.hands[1], u.headG || p.avatar, p.has && p.owner && p.face === CIGAR && !u.isMon && p.avatar.visible, dt);
+  }
+  smokeTick(dt);
 }
 function cosTick() {
   const t = performance.now()/1000;
@@ -2662,13 +2756,13 @@ function drawWard() {
     });
     x.textAlign = 'center'; x.fillStyle = '#cbbf9f'; x.font = '700 26px Nunito, sans-serif'; x.fillText('Hide any of your mutation looks. Everyone else sees the change too.', 512, 720);
   } else {
-    const list = COSMETICS.map((C, i) => i).filter(i => i && slotOf(i) === WARD.tab), per = 9, pages = Math.max(1, Math.ceil(list.length/per));
+    const list = COSMETICS.map((C, i) => i).filter(i => i && slotOf(i) === WARD.tab && (!COSMETICS[i].own || isOwner)), per = 9, pages = Math.max(1, Math.ceil(list.length/per));
     WARD.page = Math.min(WARD.page, pages - 1);
     list.slice(WARD.page*per, WARD.page*per + per).forEach((ci, k) => {
       const C = COSMETICS[ci], own = owned.has(ci), on = isWorn(ci), lock = C.lv && myLevel < C.lv && !own, armed = WARD.armedI === ci && WARD.armed > now;
       const bx = 18 + (k % 3)*332, by = 166 + Math.floor(k/3)*162;
-      const bg = armed ? (Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000') : on ? '#1f8a3a' : own ? '#2e4a6a' : lock ? '#3a1a5a' : '#3a3040';
-      const st = armed ? 'PRESS AGAIN TO BUY' : on ? 'WEARING' : own ? 'PRESS TO WEAR' : lock ? 'LV ' + C.lv + ' ONLY' : C.c + ' VANILLAS';
+      const bg = armed ? (Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000') : on ? '#1f8a3a' : C.own ? '#7a1010' : own ? '#2e4a6a' : lock ? '#3a1a5a' : '#3a3040';
+      const st = armed ? 'PRESS AGAIN TO BUY' : on ? 'WEARING' : own || C.own ? 'PRESS TO WEAR' : lock ? 'LV ' + C.lv + ' ONLY' : C.c + ' VANILLAS';
       btn(bx, by, 320, 150, bg, () => wardItem(ci), [[C.n, '900 32px Nunito, sans-serif'], [st, '800 24px Nunito, sans-serif']], armed ? '#1a1200' : '#fff');
     });
     btn(18, 666, 130, 84, '#2e2838', () => { WARD.page = (WARD.page + pages - 1) % pages; }, [['<', '900 50px Nunito, sans-serif']]);
@@ -2680,6 +2774,7 @@ function drawWard() {
 }
 function wardItem(ci) {
   const C = COSMETICS[ci], now = performance.now();
+  if (C.own) { if (!isOwner) return; owned.add(ci); }
   if (owned.has(ci)) { const on = toggleWear(ci); flash(on ? 'Wearing the ' + C.n.toLowerCase() : 'Took it off', 'rgba(40,90,50,.9)'); wearMine(); return; }
   if (C.lv && myLevel < C.lv) { flash('The ' + C.n.toLowerCase() + ' is for the ANOMALY stage only (mutation LV ' + C.lv + ').', 'rgba(70,20,110,.92)'); return; }
   if (coins < C.c) { flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' vanillas. You have ' + coins + '.', 'rgba(120,20,20,.9)'); if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900); return; }
@@ -2736,7 +2831,7 @@ mirGlass.onBeforeRender = function (...a) {
   const av = MIRROR.av, cv = camera.visible;
   if (av && !meMonster) av.visible = true; camera.visible = false;   // (and nothing stuck to your face shows in it)
   // in the mirror it's just the players, in front of plain green (and that's much less to draw)
-  const keep = new Set([rig, av, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
+  const keep = new Set([rig, av, SMOKE.g, ...hands.map(h => h.mesh), ...myArms.flatMap(a => [a.upper, a.fore])]);
   for (const p of peers.values()) { keep.add(p.avatar); p.hands.forEach(m => keep.add(m)); p.arms.forEach(a => { keep.add(a.upper); keep.add(a.fore); }); }
   const fx = scene.children.filter(o => o.visible && !o.isLight && !keep.has(o) && o !== this), fv = fx.map(() => true); for (const o of fx) o.visible = false;
   const bg = scene.background, fog = scene.fog; scene.background = MIR_GREEN; scene.fog = null;
@@ -4898,7 +4993,7 @@ function dustTick(dt) {
 }
 
 function fxTick(dt) {
-  particleTick(dt);
+  particleTick(dt); cigarTick(dt);
   if (hitFlash.material.opacity > 0) hitFlash.material.opacity = Math.max(0, hitFlash.material.opacity - dt*1.2);
   hitFlash.visible = hitFlash.material.opacity > 0;
 }
