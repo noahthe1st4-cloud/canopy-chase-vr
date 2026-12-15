@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b70';   // bump on every upload: players on older copies get updated
+const BUILD = 'b71';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1730,8 +1730,10 @@ const COSMETICS = [null,
   // the funny ones, sold in the wardrobe in the safe store
   { n: 'PROPELLER CAP', c: 80 }, { n: 'CHICKEN', c: 150 }, { n: 'TRAFFIC CONE', c: 70 }, { n: 'RUBBER DUCK', c: 90 }, { n: 'PLUNGER', c: 110 },
   { n: 'CLOWN NOSE', c: 30, s: 'f' }, { n: 'MUSTACHE', c: 50, s: 'f' }, { n: 'GOOGLY EYES', c: 60, s: 'f' }, { n: 'NERD GLASSES', c: 70, s: 'f' }, { n: 'PIZZA SLICE', c: 80, s: 'f' },
-  { n: 'CIGAR', c: 0, s: 'f', own: true }];   // (the owner's only: held in the right hand, see the cigar below)
-const CIGAR = COSMETICS.findIndex(C => C && C.n === 'CIGAR');
+  { n: 'CIGAR', c: 0, s: 'f', own: true }, { n: 'BUBBLEGUM VAPE', c: 0, s: 'f', mod: true }];   // (the owner's only: held in the right hand, see the cigar below)
+const CIGAR = COSMETICS.findIndex(C => C && C.n === 'CIGAR'), VAPE = COSMETICS.findIndex(C => C && C.n === 'BUBBLEGUM VAPE');
+const isStaff = () => isOwner || isAdmin;
+const canWear = C => !C || (C.own ? isOwner : C.mod ? isStaff() : true);   // (the owner's and the moderators' own things)
 const slotOf = i => COSMETICS[i]?.s || 'h';   // h: on your head, f: on your face. You can wear one of each
 let EYE_TEX = null, CAMO_TEX = null;
 // The gorilla head, measured: crown peaks at y 0.22 (z 0), the dome is about 0.18 high at its sides (x ±0.08),
@@ -2029,13 +2031,13 @@ const SMOKE_TEX = (() => {
 })();
 const SMOKE = { g: new THREE.Group(), pool: [], next: 0 };
 scene.add(SMOKE.g);
-for (let i = 0; i < 70; i++) {
+for (let i = 0; i < 110; i++) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE_TEX, color: '#c9c9cc', transparent: true, depthWrite: false, opacity: 0 }));
   sp.visible = false; SMOKE.g.add(sp); SMOKE.pool.push({ sp, v: new V3(), life: 0, max: 1, s0: 0.04, s1: 0.3, a: 0.5 });
 }
-function smokePuff(pos, vel, life, s0, s1, a) {
+function smokePuff(pos, vel, life, s0, s1, a, col = '#c9c9cc') {
   const P = SMOKE.pool[SMOKE.next]; SMOKE.next = (SMOKE.next + 1) % SMOKE.pool.length;
-  P.sp.position.copy(pos); P.v.copy(vel); P.life = P.max = life; P.s0 = s0; P.s1 = s1; P.a = a; P.sp.visible = true; P.sp.material.rotation = Math.random()*6.28;
+  P.sp.position.copy(pos); P.v.copy(vel); P.life = P.max = life; P.s0 = s0; P.s1 = s1; P.a = a; P.sp.visible = true; P.sp.material.rotation = Math.random()*6.28; P.sp.material.color.set(col);
 }
 function smokeTick(dt) {
   for (const P of SMOKE.pool) {
@@ -2101,12 +2103,58 @@ function cigarFor(S, hand, head, on, dt) {
   // and a thin wisp curling off the lit end
   if ((u.wisp -= dt) <= 0) { u.wisp = 0.22 + Math.random()*0.15; c.localToWorld(cgA.set(0.095, 0, 0)); smokePuff(cgA, cgB.set((Math.random() - 0.5)*0.03, 0.12, (Math.random() - 0.5)*0.03), 1.4, 0.012, 0.07, 0.4); }
 }
+function makeVape(sd) {
+  const g = new THREE.Group(), X = x => x*sd;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.095, 12), shiny('#ff5fb4', '#ffffff', 80, '#3a0a24'));
+  body.rotation.z = Math.PI/2; body.position.x = X(0.03); g.add(body);
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.0098, 0.0098, 0.03, 12), new THREE.MeshPhongMaterial({ color: '#ffc0e6', transparent: true, opacity: 0.6, shininess: 120, specular: '#ffffff' }));
+  tank.rotation.z = Math.PI/2; tank.position.x = X(-0.025); g.add(tank);
+  const juice = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0075, 0.026, 10), lam('#ff7ac8', '#ff3a9a', 0.4));
+  juice.rotation.z = Math.PI/2; juice.position.x = X(-0.025); g.add(juice);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0075, 0.016, 10), shiny('#1a1a1e', '#888888', 60));
+  tip.rotation.z = sd*Math.PI/2; tip.position.x = X(-0.048); g.add(tip);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0096, 0.0096, 0.004, 12), shiny('#d8d8e0', '#ffffff', 90));
+  cap.rotation.z = Math.PI/2; cap.position.x = X(0.078); g.add(cap);
+  const led = new THREE.Mesh(new THREE.CylinderGeometry(0.0099, 0.0099, 0.003, 12), new THREE.MeshBasicMaterial({ color: '#5a1a3a' }));
+  led.rotation.z = Math.PI/2; led.position.x = X(0.07); g.add(led);
+  g.position.set(-0.004*sd, -0.062, 0.0035);
+  g.userData = { led, draw: 0, out: 0, outT: 0, lip: new V3(X(-0.056), 0, 0) };
+  return g;
+}
+function vapeFor(S, hand, head, on, dt, sd) {
+  if (!on) { if (S.vape) { S.vape.removeFromParent(); S.vape = null; } return; }
+  if (!S.vape || S.vape.parent !== hand) { S.vape?.removeFromParent(); S.vape = makeVape(sd); hand.add(S.vape); }
+  const c = S.vape, u = c.userData;
+  c.visible = hand.visible; if (!hand.visible) return;
+  head.updateMatrixWorld(); c.updateMatrixWorld();
+  head.localToWorld(cgM.copy(CIG_MOUTH)); c.localToWorld(cgA.copy(u.lip));
+  const inMouth = cgA.distanceTo(cgM) < 0.085;
+  if (inMouth) u.draw = Math.min(4, u.draw + dt);
+  else if (u.draw > 0.25) { u.out = Math.min(3, 0.9 + u.draw*0.6); u.outT = u.out; u.dens = Math.min(1, 0.5 + u.draw*0.3); u.draw = 0; }
+  else u.draw = Math.max(0, u.draw - dt);
+  u.led.material.color.set(inMouth ? (Math.floor(performance.now()/120) % 2 ? '#ff4ab8' : '#ff9ad8') : '#5a1a3a');
+  if (u.outT > 0) {   // big, thick, sweet-smelling pink-white clouds
+    u.outT -= dt;
+    head.getWorldQuaternion(cgQ); cgF.set(0, -0.12, -1).applyQuaternion(cgQ);
+    const k = u.outT/u.out;
+    S.vacc = (S.vacc || 0) + dt*26*(0.3 + 0.7*k);
+    while (S.vacc >= 1) { S.vacc -= 1;
+      cgB.copy(cgF).multiplyScalar(0.3 + 0.5*k).add(cgA.set((Math.random() - 0.5)*0.1, (Math.random() - 0.3)*0.08, (Math.random() - 0.5)*0.1));
+      smokePuff(cgM, cgB, 2.2 + Math.random()*1.0, 0.04, 0.3 + 0.2*u.dens, 0.8*u.dens*(0.55 + 0.45*k), Math.random() < 0.5 ? '#ffe4f2' : '#f6d0ea');
+    }
+  }
+}
+let lastStaff = false;
 const MY_CIG = {};
 function cigarTick(dt) {
-  cigarFor(MY_CIG, hands[1].mesh, camera, !!mode && isOwner && myFace === CIGAR && !meMonster, dt);
+  if (isStaff() !== lastStaff) { lastStaff = isStaff(); if (wardReady) wearMine(); }   // (became staff, or stopped being: what you can wear changes)
+  cigarFor(MY_CIG, hands[1].mesh, camera, !!mode && isOwner && isWorn(CIGAR) && !meMonster, dt);
+  vapeFor(MY_CIG, hands[0].mesh, camera, !!mode && isStaff() && isWorn(VAPE) && !meMonster, dt, -1);
   for (const p of peers.values()) {
     const u = p.avatar.userData;
-    cigarFor(p.cigS ||= {}, p.hands[1], u.headG || p.avatar, p.has && p.owner && p.face === CIGAR && !u.isMon && p.avatar.visible, dt);
+    const wears = i => p.face === i || (p.xRaw || []).includes(i);
+    cigarFor(p.cigS ||= {}, p.hands[1], u.headG || p.avatar, p.has && p.owner && wears(CIGAR) && !u.isMon && p.avatar.visible, dt);
+    vapeFor(p.cigS, p.hands[0], u.headG || p.avatar, p.has && (p.owner || p.admin) && wears(VAPE) && !u.isMon && p.avatar.visible, dt, -1);
   }
   smokeTick(dt);
 }
@@ -2120,9 +2168,23 @@ function wearCosmetic(av, i, slot = 'h') {
   u[key] = i && slotOf(i) === slot ? makeCosmetic(i) : null;
   if (u[key]) (u.headG || av).add(u[key]);
 }
-function wearAll(av) { wearCosmetic(av, myHat, 'h'); wearCosmetic(av, myFace, 'f'); }
-const isWorn = ci => !!ci && (myHat === ci || myFace === ci);
-function toggleWear(ci) { const on = !isWorn(ci); if (slotOf(ci) === 'f') myFace = on ? ci : 0; else myHat = on ? ci : 0; return on; }
+// extra cosmetics worn on top (only the owner and moderators can stack them, and they can overlap)
+function wearExtras(av, list) {
+  const u = av.userData;
+  for (const g of u.cosX || []) g.removeFromParent();
+  u.cosX = [];
+  for (const i of list || []) { if (!COSMETICS[i] || i === CIGAR || i === VAPE) continue; const g = makeCosmetic(i); (u.headG || av).add(g); u.cosX.push(g); if (u.isMon) g.visible = false; }
+}
+const myExtras = () => isStaff() ? myExtra : [];
+function wearAll(av) { wearCosmetic(av, myHat, 'h'); wearCosmetic(av, myFace, 'f'); wearExtras(av, myExtras()); }
+const isWorn = ci => !!ci && (myHat === ci || myFace === ci || myExtras().includes(ci));
+function toggleWear(ci) {
+  const on = !isWorn(ci), f = slotOf(ci) === 'f';
+  if (!isStaff()) { if (f) myFace = on ? ci : 0; else myHat = on ? ci : 0; return on; }
+  if (!on) { if (myHat === ci) myHat = 0; else if (myFace === ci) myFace = 0; else myExtra = myExtra.filter(x => x !== ci); return false; }
+  if (f && !myFace) myFace = ci; else if (!f && !myHat) myHat = ci; else myExtra.push(ci);
+  return true;
+}
 
 // ---------- coins: scattered through the open stores. Saved, with what you've bought, on this headset ----------
 let coins = Math.max(0, Math.floor(+stored('cc_coins') || 0));
@@ -2130,11 +2192,12 @@ const owned = new Set((stored('cc_owned') || '').split(',').map(Number).filter(n
 let myHat = +stored('cc_hat') || 0; if (!owned.has(myHat)) myHat = 0;
 let myFace = +stored('cc_face') || 0; if (!owned.has(myFace) || slotOf(myFace) !== 'f') myFace = 0;
 if (slotOf(myHat) === 'f') { if (!myFace) myFace = myHat; myHat = 0; }   // (the shades used to be worn as a hat)
+let myExtra = (stored('cc_extra') || '').split(',').map(Number).filter(n => COSMETICS[n] && owned.has(n) && n !== myHat && n !== myFace);
 let myLookOff = (+stored('cc_lookoff') || 0) & 15;   // mutation looks you've hidden
 // p: how many players I can see (me included), j: when I joined this room. Newcomers use these to tell if a lobby is full.
 let joinedAt = 0;
-const myProf = () => ({ n: myName, c: myColor, k: myHat, f: myFace, o: myLookOff, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
-function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); store('cc_face', String(myFace)); }
+const myProf = () => ({ n: myName, c: myColor, k: myHat, f: myFace, x: myExtras().slice(0, 40), o: myLookOff, p: peers.size + 1, j: joinedAt, l: myLevel, b: BUILD, dk: devPub });
+function saveProgress() { store('cc_coins', String(coins)); store('cc_owned', [...owned].join(',')); store('cc_hat', String(myHat)); store('cc_face', String(myFace)); store('cc_extra', myExtra.join(',')); }
 const COIN_GEO = new THREE.CylinderGeometry(0.055, 0.055, 0.012, 22).rotateX(Math.PI/2);
 // a vanilla: a cream-coloured coin with a V on it, rimmed in gold
 const COIN_FACE = new THREE.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.55, map: canvasTex(128, 128, (x, w, h) => {
@@ -2756,25 +2819,25 @@ function drawWard() {
     });
     x.textAlign = 'center'; x.fillStyle = '#cbbf9f'; x.font = '700 26px Nunito, sans-serif'; x.fillText('Hide any of your mutation looks. Everyone else sees the change too.', 512, 720);
   } else {
-    const list = COSMETICS.map((C, i) => i).filter(i => i && slotOf(i) === WARD.tab && (!COSMETICS[i].own || isOwner)), per = 9, pages = Math.max(1, Math.ceil(list.length/per));
+    const list = COSMETICS.map((C, i) => i).filter(i => i && slotOf(i) === WARD.tab && canWear(COSMETICS[i])), per = 9, pages = Math.max(1, Math.ceil(list.length/per));
     WARD.page = Math.min(WARD.page, pages - 1);
     list.slice(WARD.page*per, WARD.page*per + per).forEach((ci, k) => {
       const C = COSMETICS[ci], own = owned.has(ci), on = isWorn(ci), lock = C.lv && myLevel < C.lv && !own, armed = WARD.armedI === ci && WARD.armed > now;
       const bx = 18 + (k % 3)*332, by = 166 + Math.floor(k/3)*162;
-      const bg = armed ? (Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000') : on ? '#1f8a3a' : C.own ? '#7a1010' : own ? '#2e4a6a' : lock ? '#3a1a5a' : '#3a3040';
-      const st = armed ? 'PRESS AGAIN TO BUY' : on ? 'WEARING' : own || C.own ? 'PRESS TO WEAR' : lock ? 'LV ' + C.lv + ' ONLY' : C.c + ' VANILLAS';
+      const bg = armed ? (Math.floor(now/250) % 2 ? '#ffd02a' : '#ffb000') : on ? '#1f8a3a' : C.own ? '#7a1010' : C.mod ? '#9a2a6a' : own ? '#2e4a6a' : lock ? '#3a1a5a' : '#3a3040';
+      const st = armed ? 'PRESS AGAIN TO BUY' : on ? 'WEARING' : own || C.own || C.mod ? 'PRESS TO WEAR' : lock ? 'LV ' + C.lv + ' ONLY' : C.c + ' VANILLAS';
       btn(bx, by, 320, 150, bg, () => wardItem(ci), [[C.n, '900 32px Nunito, sans-serif'], [st, '800 24px Nunito, sans-serif']], armed ? '#1a1200' : '#fff');
     });
     btn(18, 666, 130, 84, '#2e2838', () => { WARD.page = (WARD.page + pages - 1) % pages; }, [['<', '900 50px Nunito, sans-serif']]);
     btn(876, 666, 130, 84, '#2e2838', () => { WARD.page = (WARD.page + 1) % pages; }, [['>', '900 50px Nunito, sans-serif']]);
-    btn(360, 666, 304, 84, '#8a2020', () => { if (WARD.tab === 'f') myFace = 0; else myHat = 0; wearMine(); }, [['TAKE OFF', '900 36px Nunito, sans-serif']]);
+    btn(360, 666, 304, 84, '#8a2020', () => { if (WARD.tab === 'f') myFace = 0; else myHat = 0; myExtra = myExtra.filter(i => slotOf(i) !== WARD.tab); wearMine(); }, [['TAKE OFF', '900 36px Nunito, sans-serif']]);
     x.textAlign = 'center'; x.fillStyle = '#9a90a8'; x.font = '800 26px Nunito, sans-serif'; x.fillText((WARD.page + 1) + '/' + pages, 254, 708);
   }
   WARD.t.needsUpdate = true;
 }
 function wardItem(ci) {
   const C = COSMETICS[ci], now = performance.now();
-  if (C.own) { if (!isOwner) return; owned.add(ci); }
+  if (C.own || C.mod) { if (!canWear(C)) return; owned.add(ci); }
   if (owned.has(ci)) { const on = toggleWear(ci); flash(on ? 'Wearing the ' + C.n.toLowerCase() : 'Took it off', 'rgba(40,90,50,.9)'); wearMine(); return; }
   if (C.lv && myLevel < C.lv) { flash('The ' + C.n.toLowerCase() + ' is for the ANOMALY stage only (mutation LV ' + C.lv + ').', 'rgba(70,20,110,.92)'); return; }
   if (coins < C.c) { flash('The ' + C.n.toLowerCase() + ' costs ' + C.c + ' vanillas. You have ' + coins + '.', 'rgba(120,20,20,.9)'); if (ac) tone('square', 220, 160, ac.currentTime, 0.2, 0.08, 900); return; }
@@ -2817,7 +2880,7 @@ mirGlass.position.set(MIR.x, MIR.y, MIR.z); scene.add(mirGlass);
 // you can't see your own body, but the mirror can: a copy of you, shown only while the reflection is being drawn
 const MIRROR = { av: null, key: '', near: false, frame: 0, drawn: -1 };
 function mirAvatar() {   // rebuilt whenever what you look like changes
-  const key = myColor + '|' + myHat + '|' + myFace + '|' + (ready.model ? 1 : 0);
+  const key = myColor + '|' + myHat + '|' + myFace + '|' + myExtras().join('.') + '|' + (ready.model ? 1 : 0);
   if (MIRROR.key === key) return;
   MIRROR.key = key; if (MIRROR.av) scene.remove(MIRROR.av);
   const av = makeAvatar(myColor, ''); av.userData.label.visible = false; wearAll(av); av.visible = false; scene.add(av); MIRROR.av = av;
@@ -5061,7 +5124,7 @@ async function connect(roomName) {
       refreshBoard();
     });
     roomEvent('onPeerLeave', id => removePeer(id));
-    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l, d?.f, d?.o); if (/^[0-9a-f]{64}$/.test(d?.dk || '')) p.devPub = d.dk; p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
+    getProf((d, id) => { const p = addPeer(id); setProfile(p, d?.n, d?.c, d?.k, d?.l, d?.f, d?.o); p.xRaw = Array.isArray(d?.x) ? d.x.slice(0, 40).map(Number).filter(n => COSMETICS[n]) : []; peerExtras(p); if (/^[0-9a-f]{64}$/.test(d?.dk || '')) p.devPub = d.dk; p.seen = Math.min(99, +d?.p || 0); p.j = +d?.j || 0; if (buildNum(d?.b) > buildNum(BUILD)) checkUpdate(); });
     getPose((d, id) => {
       if (!Array.isArray(d) || d.length < 10) return;
       const p = addPeer(id);
@@ -5187,7 +5250,12 @@ async function onOwn(d, id) {
   const p = addPeer(id); if (p.owner) return;
   p.owner = true; relabel(p); refreshBoard();
 }
+function peerExtras(p) {
+  const want = (p.owner || p.admin) ? (p.xRaw || []) : [], key = want.join('.');
+  if (p.xKey === key) return; p.xKey = key; wearExtras(p.avatar, want);
+}
 function relabel(p) {
+  peerExtras(p);
   const u = p.avatar.userData;
   p.avatar.remove(u.label);
   u.label = labelSprite((p.owner ? '\u2605 ' : p.admin ? '\u25C6 ' : '') + p.name, p.owner ? '#ffd34a' : p.admin ? '#6ad0ff' : undefined, undefined, p.level || 1); u.label.position.y = 0.45; u.label.visible = !u.isMon;
