@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b76';   // bump on every upload: players on older copies get updated
+const BUILD = 'b77';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1686,7 +1686,7 @@ const COSMETICS = [null,
   { n: 'PROPELLER CAP', c: 80 }, { n: 'CHICKEN', c: 150 }, { n: 'TRAFFIC CONE', c: 70 }, { n: 'RUBBER DUCK', c: 90 }, { n: 'PLUNGER', c: 110 },
   { n: 'CLOWN NOSE', c: 30, s: 'f' }, { n: 'MUSTACHE', c: 50, s: 'f' }, { n: 'GOOGLY EYES', c: 60, s: 'f' }, { n: 'NERD GLASSES', c: 70, s: 'f' }, { n: 'PIZZA SLICE', c: 80, s: 'f' },
   { n: 'CIGAR', c: 0, s: 'f', own: true }, { n: 'BUBBLEGUM VAPE', c: 0, s: 'f', mod: true },
-  { n: 'SPEED SUIT', c: 0, s: 'b', mod: true }];   // (the owner's only: held in the right hand, see the cigar below)
+  { n: 'NEON COMET', c: 0, s: 'b', mod: true }];   // (the owner's only: held in the right hand, see the cigar below)
 const CIGAR = COSMETICS.findIndex(C => C && C.n === 'CIGAR'), VAPE = COSMETICS.findIndex(C => C && C.n === 'BUBBLEGUM VAPE');
 const isStaff = () => isOwner || isAdmin;
 const canWear = C => !C || (C.own ? isOwner : C.mod ? isStaff() : true);   // (the owner's and the moderators' own things)
@@ -2102,51 +2102,50 @@ function makeVape(sd) {
   }
 }
 // =====================================================================================================================
-// ---------- the SPEED SUIT (staff only for now): a dark red running suit over your whole body, with a cowl, gloves and a
-// lightning emblem, and lightning that streams out behind you when you run. Everyone works it out for themselves from what
+// ---------- the NEON COMET suit (staff only for now): our own speed runner, in midnight blue with a closed helmet, a glowing
+// visor and a comet on the chest, and lightning that streams out behind you when you run. Everyone works it out from what
 // you're wearing and how you move, so everyone sees the same thing. ----------
 // =====================================================================================================================
-const SUIT = COSMETICS.findIndex(C => C && C.n === 'SPEED SUIT');
+const SUIT = COSMETICS.findIndex(C => C && C.n === 'NEON COMET');
 const hm = f => f.userData.f0?.m || f.material;   // a hand's own material, even while there's a glove over it
 const SUIT_PAINT = {
   body: `
   if (p.y < -0.13) {
-    if (ax > 0.1) c = dk;                                                        // darker panels down the sides
-    float zz = 0.092 - 0.016*smoothstep(-0.36, -0.372, p.y) + 0.016*smoothstep(-0.372, -0.376, p.y);
-    if (p.z < 0.02 && abs(ax - zz) < 0.0024) { c = gold; lit = 0.35; }           // gold piping
-    if (abs(p.y + 0.18 + ax*0.25) < 0.002 || (p.y < -0.33 && ax < 0.0018)) c = dk*0.5;   // seams
-    float by = abs(p.y + 0.47); if (by < 0.022) { c = vec3(0.09, 0.03, 0.03); if (by > 0.018) c = gold*0.7; if (p.z < 0.0 && ax < 0.03) c = vec3(0.42, 0.36, 0.34); }   // the belt
-    if (p.z < 0.0) { vec2 e = (p.xy - vec2(0.0, -0.265))/0.056; float r = length(e);       // the emblem: a bolt across a white disc
-      if (r < 1.0) { c = r > 0.86 ? gold : vec3(0.8, 0.78, 0.72); lit = 0.25; }
-      float up = step(-0.12, e.y)*step(e.y, 1.16)*step(abs(e.x + 0.14 - 0.42*e.y), 0.21), lo = step(-1.16, e.y)*step(e.y, 0.12)*step(abs(e.x - 0.16 - 0.42*e.y), 0.21*(e.y + 1.16)/1.28);
-      float u2 = step(-0.2, e.y)*step(e.y, 1.24)*step(abs(e.x + 0.14 - 0.42*e.y), 0.29), l2 = step(-1.2, e.y)*step(e.y, 0.2)*step(abs(e.x - 0.16 - 0.42*e.y), 0.08 + 0.21*(e.y + 1.16)/1.28);
-      if (up + lo > 0.0) { c = gold; lit = 0.45; } else if (u2 + l2 > 0.0) { c = vec3(0.05, 0.004, 0.006); lit = 0.0; } }
-  } else if (abs(ax - 0.035) < 0.0016 && p.y > 0.06) c = dk*0.6;                 // seams over the top of the cowl
+    if (ax > 0.1) c = vio*0.22;                                                  // violet panels down the sides
+    if (abs(ax - 0.1) < 0.0016) { c = neon; lit = 0.4; }
+    float v = p.y - ax*0.6;                                                      // three glowing chevrons over the stomach
+    if (p.z < 0.0 && ax < 0.085) for (int i = 0; i < 3; i++) if (abs(v + 0.405 + float(i)*0.032) < 0.0045 - float(i)*0.001) { c = mix(neon, vio, float(i)*0.45); lit = 0.7; }
+    if (p.z < 0.0) { vec2 q = p.xy - vec2(0.032, -0.235); vec2 d = vec2(-0.8, -0.6); float al = dot(q, d), ac = dot(q, vec2(-d.y, d.x));   // the emblem: a comet with three tails
+      for (int i = -1; i < 2; i++) { float len = i == 0 ? 0.115 : 0.08, w = 0.0062*(1.0 - al/len); if (al > 0.0 && al < len && abs(ac - float(i)*0.0155) < w) { c = mix(neon, vio, al/len); lit = 0.8; } }
+      float r = length(q); if (r < 0.027) { c = r < 0.019 ? vec3(0.8, 1.0, 1.0) : dk; lit = r < 0.019 ? 0.6 : 0.0; } }
+  } else {
+    if (ax < 0.006 && p.y > 0.06) { c = neon; lit = 0.5; }                       // a stripe over the top of the helmet
+    if (abs(p.y - 0.024) < 0.004 && p.z < 0.08) { c = vio; lit = 0.6; }          // and the visor's line carries on round the sides
+  }
 `,
   face: `
-  vec2 ey = (vec2(ax, p.y) - vec2(0.047, 0.024))/vec2(0.028, 0.0155); ey.y -= ey.x*0.18; float el = length(ey);
-  float jaw = max(ax - 0.074, max(p.y + 0.012 + ax*0.25, -p.y - 0.112));         // the cowl leaves your eyes and your mouth showing
-  if (el < 1.0 || jaw < 0.0) c = own; else if (el < 1.28 || jaw < 0.005) c = vec3(0.02, 0.004, 0.006);
+  float vy = p.y - 0.024 + ax*0.1;                                               // a closed helmet: one glowing visor right across, no eyes or mouth showing
+  if (abs(vy) < 0.019) { c = mix(neon, vio, ax/0.1)*(0.7 + 0.3*step(0.5, fract(p.y*220.0))); lit = 0.75; } else if (abs(vy) < 0.026) c = dk;
+  if (abs(p.y + 0.068) < 0.014 && ax < 0.04 && fract(ax*70.0 + 0.5) < 0.35) { c = vio; lit = 0.5; }   // vents over the chin
 `,
   up: `
-  if (ax < 0.0022 && p.y > 0.05) { c = gold; lit = 0.35; } if (abs(p.y - 0.16) < 0.008) c = dk*0.5; if (abs(p.z) < 0.02 && ax > 0.01) c = c*0.65;
+  for (int i = 0; i < 2; i++) if (abs(p.y - 0.12 - float(i)*0.035) < 0.006) { c = i == 0 ? neon : vio; lit = 0.6; }
 `,
   fore: `
-  if (p.y > 0.5) c = dk; if (abs(p.y - 0.5) < 0.016) { c = gold; lit = 0.35; }   // long gloves with a gold cuff
-  float zg = p.y < 0.2 || p.y > 0.3 ? 0.0 : p.y < 0.27 ? (p.y - 0.2)*0.14 : 0.0098 - (p.y - 0.27)*0.327; if (p.y < 0.48 && abs(p.x - zg) < 0.0022) { c = gold; lit = 0.35; }
+  if (p.y > 0.5) c = vio*0.22; for (int i = 0; i < 3; i++) if (abs(p.y - 0.5 + float(i)*0.045) < 0.009 - float(i)*0.002) { c = mix(neon, vio, float(i)*0.45); lit = 0.6; }   // gauntlets with glowing rings
 `,
   hand: `
-  c = dk*1.25; if (p.y > 0.012 && p.y < 0.018) { c = gold; lit = 0.35; }
+  c = vio*0.2; if (p.y > 0.012 && p.y < 0.018) { c = neon; lit = 0.6; }
 ` };
 const suitMat = kind => {
-  const m = new THREE.MeshPhongMaterial({ color: '#ffffff', specular: '#5a3030', shininess: 34, side: THREE.DoubleSide });
+  const m = new THREE.MeshPhongMaterial({ color: '#ffffff', specular: '#4060a0', shininess: 34, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'suit' + kind;
   m.onBeforeCompile = sh => {
     sh.uniforms.uFur = { value: FUR_TEX };
     sh.vertexShader = 'attribute vec3 aAv;\nvarying vec3 vAv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAv = aAv;');
     sh.fragmentShader = 'uniform sampler2D uFur;\nvarying vec3 vAv;\nvec3 suitLit;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-{ vec3 p = vAv; float ax = abs(p.x), lit = 0.0; vec3 own = diffuseColor.rgb*vec3(0.3, 0.26, 0.24), gold = vec3(0.85, 0.40, 0.02);
-  float gr = texture2D(uFur, vec2(p.x + p.z, p.y)*7.0).r; vec3 red = vec3(0.17, 0.008, 0.014)*(0.8 + 0.35*gr), dk = red*0.5, c = red;
+{ vec3 p = vAv; float ax = abs(p.x), lit = 0.0; vec3 neon = vec3(0.03, 0.75, 0.85), vio = vec3(0.38, 0.07, 0.85);
+  float gr = texture2D(uFur, vec2(p.x + p.z, p.y)*7.0).r; vec3 c = vec3(0.012, 0.022, 0.06)*(0.8 + 0.4*gr), dk = vec3(0.002, 0.003, 0.008);
   ${SUIT_PAINT[kind]}
   diffuseColor.rgb = c; suitLit = c*lit; }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += suitLit + diffuseColor.rgb*0.12;');
   };
@@ -2161,25 +2160,22 @@ function dress(m, on, kind) {
   let mat = SUIT_M[kind]; if (kind === 'face' && m.material.map) { mat = SUIT_FACE.get(m.material.map); if (!mat) { mat = suitMat('face'); mat.map = m.material.map; SUIT_FACE.set(m.material.map, mat); } }
   m.geometry = suitGeo(m.geometry); m.material = mat; m.onBeforeRender = () => {};
 }
-const BOLT_GEO = (() => { const s = new THREE.Shape(); [[-0.012, -0.03], [0.012, -0.03], [0.02, 0.018], [0.036, 0.014], [0.05, 0.1], [0.014, 0.036], [0.0, 0.04]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.008, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 }); })();
-const suitGold = shiny('#f2b52a', '#fff0b0', 90, '#5a3400'), suitRed = shiny('#5a0c12', '#804040', 40, '#140203');
+const FIN_GEO = (() => { const s = new THREE.Shape(); [[0, -0.014], [0.07, 0.006], [0.15, 0.05], [0.06, 0.03], [0, 0.014]].forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.006, bevelEnabled: true, bevelSize: 0.002, bevelThickness: 0.002, bevelSegments: 1 }); })();
+const finA = shiny('#12b8cc', '#e0ffff', 90, '#0a5a66'), finB = shiny('#6a20d0', '#e0c0ff', 90, '#300a66'), suitDark = shiny('#070b18', '#4060a0', 40, '#020308');
 function suitAvatar(av, on) {
   const u = av.userData; if (u.suitBody !== u.body) u.suitOn = false; if (!!u.suitOn === on) return; u.suitOn = on; u.suitBody = u.body;
   u.body.traverse(o => { if (o.isSkinnedMesh) dress(o, on, (o.userData.f0?.m || o.material).name === 'face' ? 'face' : 'body'); });
-  for (const c of u.cheeks || []) c.material = on ? suitRed : u.cheekMat;
-  if (on && !u.suitEars) {   // a little gold bolt over each ear
+  for (const c of u.cheeks || []) c.material = on ? suitDark : u.cheekMat;
+  if (on && !u.suitEars) {   // two swept-back fins on each side of the helmet
     u.suitEars = new THREE.Group();
-    for (const s of [-1, 1]) {
-      const d = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.014, 20).rotateZ(Math.PI/2), suitRed), r = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.003, 6, 20).rotateY(Math.PI/2), suitGold), b = new THREE.Mesh(BOLT_GEO, suitGold);
-      d.position.set(s*0.15, 0.012, 0.012); r.position.set(s*0.157, 0.012, 0.012); b.rotation.y = -Math.PI/2; b.position.set(s*0.16 + 0.004, 0.02, 0.0); u.suitEars.add(d, r, b);
-    }
+    for (const s of [-1, 1]) for (const k of [0, 1]) { const b = new THREE.Mesh(FIN_GEO, k ? finB : finA); b.rotation.y = -Math.PI/2; b.scale.setScalar(k ? 0.75 : 1); b.position.set(s*0.148 + 0.003, 0.05 - k*0.05, -0.01); u.suitEars.add(b); }
   }
   if (u.suitEars) on ? (u.headG || av).add(u.suitEars) : u.suitEars.removeFromParent();
 }
 const suitLimbs = (arms, fists, on) => { for (const a of arms) { dress(a.upper, on, 'up'); dress(a.fore, on, 'fore'); } for (const f of fists) dress(f, on, 'hand'); };
 
 // the lightning: jagged ribbons strung along where you've just been, crackling into a new shape twenty times a second
-const ZAP_TEX = canvasTex(4, 64, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); for (const [t, c] of [[0, '#000'], [0.22, '#3a1200'], [0.4, '#ff8a10'], [0.47, '#fff2b0'], [0.53, '#fff2b0'], [0.6, '#ff8a10'], [0.78, '#3a1200'], [1, '#000']]) g.addColorStop(t, c); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+const ZAP_TEX = canvasTex(4, 64, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); for (const [t, c] of [[0, '#000'], [0.2, '#14003a'], [0.38, '#7a20ff'], [0.46, '#20e0f0'], [0.5, '#f0ffff'], [0.54, '#20e0f0'], [0.62, '#7a20ff'], [0.8, '#14003a'], [1, '#000']]) g.addColorStop(t, c); x.fillStyle = g; x.fillRect(0, 0, w, h); });
 const ZN = 16, ZS = 9, ZAP_LEN = 0.5, zA = new V3(), zB = new V3(), zC = new V3(), zD = new V3();
 class Zap {
   constructor() {
@@ -2211,7 +2207,7 @@ class Zap {
       }
     }
     this.m.geometry.attributes.position.needsUpdate = this.m.geometry.attributes.color.needsUpdate = true;
-    if (Math.random() < dt*18*k) emit(zC.set(head.x + (Math.random() - 0.5)*0.4, head.y - Math.random()*0.8, head.z + (Math.random() - 0.5)*0.4), Math.random() < 0.5 ? '#ffd84a' : '#ff8a1a', 0.5, 0.35, 0.5);
+    if (Math.random() < dt*18*k) emit(zC.set(head.x + (Math.random() - 0.5)*0.4, head.y - Math.random()*0.8, head.z + (Math.random() - 0.5)*0.4), Math.random() < 0.5 ? '#40f0ff' : '#9a50ff', 0.5, 0.35, 0.5);
   }
 }
 const zaps = new Map(), zH = new V3();
@@ -7996,7 +7992,7 @@ function cullOn() {
       if (keep.has(o) || o.isLight || o.isInstancedMesh || o.isPoints || o.frustumCulled === false) continue;
       let big = false; o.traverse(c => { if (c.isSkinnedMesh || (c.isMesh && c.frustumCulled === false) || c.isPoints || c.isLight) big = true; }); if (big) continue;
       C.box.setFromObject(o); if (C.box.isEmpty()) continue;
-      const c = C.box.getCenter(new V3()), r = C.box.getSize(C.v).length()/2; if (r > 3.2) continue;
+      const c = C.box.getCenter(new V3()), r = C.box.getSize(C.v).length()/2; if (r > 3.2 || (Math.abs(c.z + 22.25) < 0.8 && Math.abs(c.x) < 4.5 && c.y < 4.8)) continue;   // (the gate and what's round it is seen from both sides, open or shut)
       C.list.push({ o, r: r + 0.4, d: c.sub(o.position) });
     }
   }
