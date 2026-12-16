@@ -72,7 +72,7 @@ h1{font:400 64px/1 Creepster,cursive;margin:0;color:var(--sun)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const BUILD = 'b77';   // bump on every upload: players on older copies get updated
+const BUILD = 'b79';   // bump on every upload: players on older copies get updated
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1444,7 +1444,7 @@ function stepVR(dt) {
     if (!h.ctrl || handOff(h)) return;
     curHand(h, tA);
     tB.copy(tA).sub(h.last).add(g2);
-    if (iterCast(h.last, HAND_R, tB, tC, true)) {
+    if (!(performance.now() < h.bounceT) && iterCast(h.last, HAND_R, tB, tC, true)) {
       // keep touching and that spot stays the hand's anchor; a new touch anchors where it hit
       firstIt[i].copy(h.wasTouch ? h.last : tC).sub(tA);
       vel.set(0, 0, 0);
@@ -1467,7 +1467,8 @@ function stepVR(dt) {
   });
 
   storeVelocities(dt);
-  if (col[0] || col[1]) {
+  if (TRAMPS.length && trampTick(col)) {}
+  else if (col[0] || col[1]) {
     const s = velAvg.length();
     if (s > VEL_LIMIT) {
       const jm = meMonster ? 1.3 : JUMP_MULT, mj = meMonster ? 7.5 : MAX_JUMP;   // the monster is stronger
@@ -1489,6 +1490,22 @@ function stepVR(dt) {
     }
     h.wasTouch = col[i];
   });
+}
+
+// trampolines (Wiggle World): a hand on a mat, or landing on one, throws you up; push down harder and you go higher.
+// For a moment after, your hands don't grab the mat, so it can't stop you.
+let TRAMPS = [];
+const trampAt = (p, tol = 0.22) => { for (const t of TRAMPS) if (p.x > t[0] && p.x < t[1] && p.z > t[2] && p.z < t[3] && Math.abs(p.y - t[4]) < tol) return t; return null; };
+function trampTick(col) {
+  const now = performance.now();
+  let t = null;
+  for (let i = 0; i < 2; i++) if (col[i] && !(now < hands[i].bounceT) && (t = trampAt(hands[i].last, 0.2))) break;
+  if (!t && grounded) { headWorld(tA); tA.y -= BODY_DROP + BODY_R; t = trampAt(tA, 0.3); }
+  if (!t) return false;
+  vel.set(velAvg.x*0.85, t[5] + clamp(-velAvg.y, 0, 5)*0.5, velAvg.z*0.85);
+  for (const h of hands) { h.bounceT = now + 280; h.wasTouch = false; pulse(h, 0.5, 60); }
+  if (ac) { const at = ac.currentTime; tone('sine', 160, 520, at, 0.22, 0.16, 2400); tone('triangle', 90, 260, at, 0.18, 0.08, 1200); }
+  return true;
 }
 
 // turning with the right thumbstick: snap, smooth or none (set on the computer)
@@ -6542,17 +6559,21 @@ function mapBoardTick(dt) { toysTick(dt);
 }
 
 // =====================================================================================================================
-// WIGGLE WORLD: a huge indoor play place, closed for years, dark. Tube frames, padded decks, climbing nets, crawl
-// tunnels, a big slide and ball pits; party tables with the chairs stacked up. Its safe room is the PARTY ROOM.
+// WIGGLE WORLD: a giant indoor play place, all lit up, with nobody in it. The big play frame, trampolines, a foam pit,
+// a slide tower and climbing wall, a carousel, a bounce castle, ball pits and an arcade. Its safe room is the PARTY ROOM.
 // =====================================================================================================================
 function buildPlay(K) {
-  const W = 22, D = 16, H = 8, SX = 15;
+  // a hall 100 m by 80 m and 14 m high, lit up like it's still open: the big play frame in the middle, a trampoline park,
+  // a foam pit, a slide tower with a climbing wall up to it, a carousel, a bounce castle, a mega ball pit, an arcade
+  // corner, the snack area and the prize counter. The PARTY ROOM (the safe room) is at the east end.
+  const W = 50, D = 40, H = 14, PX = 38, O = K.O, PI = Math.PI;
   const R2 = rng(501);
+  const P = (x, y, z) => new V3(O.x + x, O.y + y, O.z + z);
   const carpet = wmat('#ffffff', ptex(256, 256, (c, w, h) => {
-    c.fillStyle = '#121026'; c.fillRect(0, 0, w, h);
-    const cols = ['#e8413c', '#36c060', '#3a6cf0', '#f4c62c', '#c046e8', '#2cc8e0', '#ff7a2a'];
+    c.fillStyle = '#2a2470'; c.fillRect(0, 0, w, h);
+    const cols = ['#ff5a54', '#4ee07a', '#4a86ff', '#ffd83c', '#d66aff', '#3ae0f0', '#ff9a3a'];
     for (let i = 0; i < 560; i++) {
-      c.strokeStyle = c.fillStyle = cols[i % cols.length]; c.globalAlpha = 0.5 + R2()*0.45; c.lineWidth = 2 + R2()*2;
+      c.strokeStyle = c.fillStyle = cols[i % cols.length]; c.globalAlpha = 0.6 + R2()*0.4; c.lineWidth = 2 + R2()*2;
       const x = R2()*w, y = R2()*h, s = 3 + R2()*7;
       if (i % 3 === 0) { c.beginPath(); c.arc(x, y, s*0.45, 0, 7); c.fill(); }
       else if (i % 3 === 1) { c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x, y - s*1.4, x + s, y); c.stroke(); }
@@ -6560,46 +6581,75 @@ function buildPlay(K) {
     }
     c.globalAlpha = 1;
   }), 0.55);
+  // the walls: a sunny mural (confetti and squiggles on butter yellow) over a pink padded band, like the Funplex
   const wallM = wmat('#ffffff', ptex(256, 256, (c, w, h) => {
-    c.fillStyle = '#2a2340'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#3a2f58'; for (let i = 0; i < 4; i++) c.fillRect(0, i*64 + 40, w, 10);
-    const cols = ['#5a3a7a', '#3a4f8a', '#6a3050'];
-    for (let i = 0; i < 9; i++) { c.fillStyle = cols[i % 3]; c.beginPath(); c.arc(R2()*w, R2()*h, 10 + R2()*16, 0, 7); c.fill(); }
-    for (let i = 0; i < 1400; i++) { c.fillStyle = `rgba(0,0,0,${R2()*0.12})`; c.fillRect(R2()*w, R2()*h, 3, 3 + R2()*12); }
-  }), 0.3);
-  const ceilM = wmat('#ffffff', ptex(128, 128, (c, w, h) => { c.fillStyle = '#1c1c22'; c.fillRect(0, 0, w, h); c.strokeStyle = '#0c0c10'; c.lineWidth = 3; c.strokeRect(0, 0, w, h); }), 0.8);
+    c.fillStyle = '#f7e9a6'; c.fillRect(0, 0, w, h);
+    const cols = ['#ff5aa8', '#3ab8e8', '#4ed07a', '#ff9a3a', '#a66aff'];
+    c.lineWidth = 6; c.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {
+      const col = cols[i % 5], x = R2()*w, y = R2()*h; c.strokeStyle = c.fillStyle = col;
+      if (i % 4 === 0) { c.beginPath(); c.moveTo(x, y); for (let k = 1; k < 5; k++) c.lineTo(x + k*7, y + (k % 2 ? -8 : 0)); c.stroke(); }
+      else if (i % 4 === 1) { c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); }
+      else if (i % 4 === 2) { c.beginPath(); c.moveTo(x, y - 9); c.lineTo(x + 9, y + 7); c.lineTo(x - 9, y + 7); c.fill(); }
+      else { c.beginPath(); c.arc(x, y, 10, 0.2, 2.6); c.stroke(); }
+    }
+  }), 0.25);
+  const bandM = wmat('#ff6ab4', ptex(64, 64, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(0, 0, 4, h); }), 1.0);
+  const ceilM = wmat('#ffffff', ptex(128, 128, (c, w, h) => { c.fillStyle = '#ecebf2'; c.fillRect(0, 0, w, h); c.strokeStyle = '#b8b6c4'; c.lineWidth = 3; c.strokeRect(0, 0, w, h); }), 0.5);
   const padT = ptex(128, 128, (c, w, h) => {
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h);
-    const gr = c.createRadialGradient(64, 64, 8, 64, 64, 90); gr.addColorStop(0, 'rgba(255,255,255,0.1)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
-    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, w, 4); c.fillRect(0, 0, 4, h);
+    const gr = c.createRadialGradient(64, 64, 8, 64, 64, 90); gr.addColorStop(0, 'rgba(255,255,255,0.1)'); gr.addColorStop(1, 'rgba(0,0,0,0.22)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(0, 0, w, 4); c.fillRect(0, 0, 4, h);
   });
   const pad = col => wmat(col, padT, 1.1);
-  const RED = pad('#d8403a'), YEL = pad('#f0c020'), GRN = pad('#3cb85a'), BLU = pad('#3a6ae0'), PUR = pad('#9a4ad8');
-  const tubeM = shiny('#2a46d8', '#99aaff', 60, '#060c30'), capM = shiny('#f0c020', '#fff6c0', 70);
-  // the hall
+  const RED = pad('#ff4a44'), YEL = pad('#ffd02a'), GRN = pad('#3ed060'), BLU = pad('#3a78ff'), PUR = pad('#a65aff'), ORG = pad('#ff8a2a'), TEAL = pad('#2ad0c8'), PINK = pad('#ff6ab4');
+  const tubeM = shiny('#2a5aff', '#aabbff', 60, '#08144a'), capM = shiny('#ffd02a', '#fff6c0', 70);
+  const whiteM = lam('#f4f4f8'), darkM = lam('#22202c');
+  const glowCols = ['#ff4a4a', '#ffd02a', '#4aff6a', '#4a9aff', '#d05aff'];
+
+  // ---- the hall ----
   K.box(0, -1, 0, 2*W + 1, 1, 2*D + 1, carpet, true, 'floor');
   K.box(0, H, 0, 2*W + 1, 0.5, 2*D + 1, ceilM);
   K.box(0, 0, -D - 0.25, 2*W + 1, H, 0.5, wallM); K.box(0, 0, D + 0.25, 2*W + 1, H, 0.5, wallM);
   K.box(-W - 0.25, 0, 0, 0.5, H, 2*D, wallM); K.box(W + 0.25, 0, 0, 0.5, H, 2*D, wallM);
-  const panelOff = lam('#34343c'), panelOn = lam('#e8ecff', '#c8d4ff', 0.5);
-  for (let x = -18; x <= 12; x += 6) for (let z = -12; z <= 12; z += 6) K.box(x, H - 0.05, z, 1.2, 0.05, 0.6, R2() < 0.3 ? panelOn : panelOff, false);
-  K.sign('WIGGLE WORLD', 8, 1.4, -4, 5.6, -D + 0.02, 0, { fg: '#ffe0f6', bg: '#160c1c', border: '#ff6ad0', glow: '#ff4ac0', size: 0.66 });
-  K.sign('NO SHOES IN THE PLAY AREA!', 4, 0.5, 9, 3.2, -D + 0.02, 0, { fg: '#ffe02a', bg: '#1a1a40' });
-  K.sign('EXIT', 1.0, 0.36, -W + 0.02, 2.6, -6, Math.PI/2, { fg: '#ff3a2a', bg: '#1a0606', glow: '#ff2010' });
-  K.box(-W + 0.04, 0, -6, 0.08, 2.2, 1.2, lam('#3a3a44'), false);   // a fire door that won't open
-  K.box(-W + 0.1, 1.0, -6, 0.06, 0.08, 1.0, lam('#c8c8d0'), false);
+  K.box(0, 0, -D + 0.06, 2*W, 1.4, 0.12, bandM, false); K.box(0, 0, D - 0.06, 2*W, 1.4, 0.12, bandM, false);
+  K.box(-W + 0.06, 0, 0, 0.12, 1.4, 2*D, bandM, false); K.box(W - 0.06, 0, 0, 0.12, 1.4, 2*D, bandM, false);
+  for (const [x, z, sx, sz] of [[0, -D + 0.14, 2*W, 0.08], [0, D - 0.14, 2*W, 0.08], [-W + 0.14, 0, 0.08, 2*D], [W - 0.14, 0, 0.08, 2*D]]) K.box(x, 1.4, z, sx, 0.12, sz, whiteM, false);
+  // skylights and light panels in the ceiling: the whole place is bright
+  const skyM = new THREE.MeshBasicMaterial({ color: '#fff8ec' }), panelM = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  for (let x = -40; x <= 40; x += 16) for (let z = -30; z <= 30; z += 20) K.box(x, H - 0.06, z, 6, 0.06, 4, skyM, false);
+  for (let x = -44; x <= 44; x += 8) for (let z = -36; z <= 36; z += 8) if ((x/8 + z/8) % 2 === 0) K.box(x, H - 0.04, z, 1.6, 0.04, 0.6, panelM, false);
+  // bunting: rows of little flags strung across the hall
+  {
+    const flagG = new THREE.BufferGeometry(), pos = [], col = [], cl = new THREE.Color();
+    const flagCols = ['#ff4a4a', '#ffd02a', '#3ed060', '#3a78ff', '#a65aff', '#ff6ab4'];
+    for (const z of [-24, -8, 8, 24]) for (let i = 0; i < 60; i++) {
+      const x0 = -W + 1 + i*(2*W - 2)/60, x1 = x0 + 1.2, sag = y => H - 2.2 - 1.6*Math.sin(PI*(y + W)/(2*W));
+      const y0 = sag(x0), y1 = sag(x1), xm = (x0 + x1)/2, ym = (y0 + y1)/2 - 0.7;
+      pos.push(O.x + x0, O.y + y0, O.z + z, O.x + x1, O.y + y1, O.z + z, O.x + xm, O.y + ym, O.z + z);
+      cl.set(flagCols[i % 6]); for (let k = 0; k < 3; k++) col.push(cl.r, cl.g, cl.b);
+    }
+    flagG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); flagG.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const fl = new THREE.Mesh(flagG, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); K.g.add(fl);
+  }
+  K.sign('WIGGLE WORLD', 16, 2.8, 0, 9.2, -D + 0.04, 0, { bg: '#2a0c5a', border: '#ffd84a', rainbow: true, size: 0.7 });
+  K.sign('NO SHOES IN THE PLAY AREA!', 6, 0.7, 0, 6.6, -D + 0.04, 0, { fg: '#ffe02a', bg: '#1a1a40', border: '#ff6ab4' });
+  K.sign('HAVE A WIGGLY DAY!', 9, 1.3, W - 0.04, 9, -18, -PI/2, { bg: '#ff6ab4', fg: '#ffffff', border: '#ffd84a' });
+  K.sign('MOM AND DAD WILL BE BACK SOON', 9, 0.9, -W + 0.04, 9, 16, PI/2, { bg: '#3a78ff', fg: '#ffffff', border: '#ffd84a' });
 
-  // ---- the PARTY ROOM (the safe room) ----
+  // ---- the PARTY ROOM (the safe room), at the east end ----
   const partyM = wmat('#ffffff', ptex(256, 256, (c, w, h) => {
-    c.fillStyle = '#3a2a50'; c.fillRect(0, 0, w, h); const cols = ['#f4c62c', '#e8413c', '#36c060', '#3a9cf0'];
-    for (let i = 0; i < 46; i++) { c.fillStyle = cols[i % 4]; c.save(); c.translate((i*53) % w, (i*97) % h); c.rotate(i); c.fillRect(-7, -3, 14, 6); c.restore(); }
+    c.fillStyle = '#7a4ab8'; c.fillRect(0, 0, w, h); const cols = ['#ffd83c', '#ff5a54', '#4ee07a', '#4ab0ff', '#ffffff'];
+    for (let i = 0; i < 46; i++) { c.fillStyle = cols[i % 5]; c.save(); c.translate((i*53) % w, (i*97) % h); c.rotate(i); c.fillRect(-7, -3, 14, 6); c.restore(); }
   }), 0.5);
-  K.box(SX, 0, -3.6, 0.3, H, 4.8, partyM); K.box(SX, 0, 3.6, 0.3, H, 4.8, partyM); K.box(SX, 2.6, 0, 0.3, H - 2.6, 2.4, partyM);
-  K.box((SX + W)/2, 0, -6.15, W - SX, H, 0.3, partyM); K.box((SX + W)/2, 0, 6.15, W - SX, H, 0.3, partyM);
-  K.solid(SX, 0, 0, 0.6, 2.6, 2.4, 'monwall').mon = true;
-  K.sign('PARTY ROOM', 2.6, 0.55, SX - 0.17, 3.25, 0, -Math.PI/2, { fg: '#ffe9a0', bg: '#1c1020', border: '#ff6ad0', glow: '#ff6ad0' });
-  K.sign('SAFE ZONE', 1.6, 0.32, SX - 0.17, 2.78, 0, -Math.PI/2, { fg: '#9fffb0', bg: '#08140c', border: '#40ff70', glow: '#40ff70' });
-  const topM = lam('#e8e0d0'), legM = lam('#8a8a90'), seatM = lam('#d87a2a');
+  K.box(PX, 0, -4.6, 0.3, H, 7.2, partyM); K.box(PX, 0, 4.6, 0.3, H, 7.2, partyM); K.box(PX, 2.6, 0, 0.3, H - 2.6, 2.4, partyM);
+  K.box((PX + W)/2, 0, -8.15, W - PX, H, 0.3, partyM); K.box((PX + W)/2, 0, 8.15, W - PX, H, 0.3, partyM);
+  K.solid(PX, 0, 0, 0.6, 2.6, 2.4, 'monwall').mon = true;
+  for (const s of [-1, 1]) K.box(PX - 0.2, 0, s*1.3, 0.2, 2.7, 0.2, YEL, false); K.box(PX - 0.2, 2.6, 0, 0.2, 0.2, 2.8, YEL, false);
+  K.sign('PARTY ROOM', 3.2, 0.66, PX - 0.17, 3.4, 0, -PI/2, { fg: '#ffe9a0', bg: '#1c1020', border: '#ff6ad0', glow: '#ff6ad0' });
+  K.sign('PARTY ROOM', 3.2, 0.66, PX + 0.17, 3.4, 0, PI/2, { fg: '#ffe9a0', bg: '#1c1020', border: '#ff6ad0', glow: '#ff6ad0' });
+  K.sign('SAFE ZONE', 1.8, 0.36, PX - 0.17, 2.9, 0, -PI/2, { fg: '#9fffb0', bg: '#08140c', border: '#40ff70', glow: '#40ff70' });
+  const topM = lam('#f4ece0'), legM = lam('#8a8a90'), seatM = lam('#ff8a3a');
   const CH_LEG = new THREE.CylinderGeometry(0.018, 0.018, 0.46, 6);
   const chairG = () => {
     const g = new THREE.Group();
@@ -6613,38 +6663,40 @@ function buildPlay(K) {
     K.box(x, 0.69, z, alongX ? 2.0 : 0.9, 0.05, alongX ? 0.9 : 2.0, topM);
     for (const d of [-0.7, 0.7]) K.box(x + (alongX ? d : 0), 0, z + (alongX ? 0 : d), 0.08, 0.69, 0.08, legM);
     for (const d of [-0.5, 0.5]) for (const s of [-1, 1]) {
-      const cx = x + (alongX ? d : s*0.75), cz = z + (alongX ? s*0.75 : d), ry = alongX ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI/2 : -Math.PI/2);
-      if (stacked) { const c = chairG(); c.rotation.x = Math.PI; K.obj(c, x + (alongX ? d : s*0.22), 1.23, z + (alongX ? s*0.22 : d), ry); c.rotation.x = Math.PI; }   // upside down on the table, legs up
-      else { K.obj(chairG(), cx, 0, cz, ry + Math.PI); K.solid(cx, 0, cz, 0.48, 0.92, 0.48); }
+      const cx = x + (alongX ? d : s*0.75), cz = z + (alongX ? s*0.75 : d), ry = alongX ? (s > 0 ? 0 : PI) : (s > 0 ? PI/2 : -PI/2);
+      if (stacked) { const c = chairG(); c.rotation.x = PI; K.obj(c, x + (alongX ? d : s*0.22), 1.23, z + (alongX ? s*0.22 : d), ry); c.rotation.x = PI; }   // upside down on the table, legs up
+      else { K.obj(chairG(), cx, 0, cz, ry + PI); K.solid(cx, 0, cz, 0.48, 0.92, 0.48); }
     }
   };
-  table(18.5, -3, true, false); table(18.5, 3, true, false);
+  table(42, -5, true, false); table(42, 5, true, false); table(46.5, -5, true, false);
   const balloonCols = ['#ff4a4a', '#ffd02a', '#4ad85a', '#4a9aff', '#d05aff'].map(c => shiny(c, '#ffffff', 90));
   const BALLOON = new THREE.SphereGeometry(0.22, 12, 10), STRING = new THREE.CylinderGeometry(0.004, 0.004, 1.6, 3);
-  for (let i = 0; i < 14; i++) {
-    const x = 16 + R2()*5.5, z = (R2() < 0.5 ? -1 : 1)*(4 + R2()*1.6), y = 2.8 + R2()*1.6;
-    const b = K.put(BALLOON, balloonCols[i % 5], x, y, z); b.scale.set(1, 1.18, 1);
-    K.put(STRING, legM, x, y - 1.05, z);
-  }
-  for (let i = 0; i < 5; i++) { const b = K.put(BALLOON, balloonCols[i], 16.5 + R2()*5, 0.12, -5 + R2()*10); b.scale.set(1.2, 0.45, 1.1); }   // gone flat
-  // ---- the snack area: party tables with the chairs stacked on them (the place shut one night and never opened again) ----
+  const balloonAt = (x, y, z, i) => { const b = K.put(BALLOON, balloonCols[i % 5], x, y, z); b.scale.set(1, 1.18, 1); K.put(STRING, legM, x, y - 1.05, z); };
+  for (let i = 0; i < 16; i++) balloonAt(39.5 + R2()*9.5, 3 + R2()*2, (R2() < 0.5 ? -1 : 1)*(5.5 + R2()*2), i);
+  { const cake = K.put(new THREE.CylinderGeometry(0.32, 0.32, 0.26, 20), shiny('#fff0f6', '#ffffff', 40), 42, 0.87, -5); for (let i = 0; i < 5; i++) K.put(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 5), balloonCols[i], 42 - 0.16 + i*0.08, 1.06, -5); cake.scale.y = 1; }
+  K.sign('HAPPY BIRTHDAY!', 5, 0.8, W - 0.04, 4.2, -4.5, -PI/2, { bg: '#ffd84a', fg: '#ff4ab0', border: '#ff4ab0', size: 0.66 });
+
+  // ---- the snack area: party tables with the chairs stacked on them ----
   for (const [z, st] of [[-11, true], [-5, true], [1, false], [7, true]]) table(-18, z, false, st);
+  K.sign('SNACK SHACK', 4, 0.8, -18, 4.6, -15.2, 0, { bg: '#ff8a2a', fg: '#ffffff', border: '#ffffff' });
+  K.box(-18, 0, -15.6, 7, 1.1, 0.9, ORG); K.box(-18, 1.1, -15.6, 7.2, 0.06, 1.0, whiteM, false); K.box(-18, 0, -16.4, 7, 3.8, 0.4, PINK);
+  for (let i = 0; i < 3; i++) K.box(-20.5 + i*2.5, 2.2, -16.15, 2, 1.1, 0.06, new THREE.MeshBasicMaterial({ color: ['#ffe08a', '#ffb0d0', '#a8e8ff'][i] }), false);
+
   // ---- the prize counter ----
-  K.box(-4, 0, -14.4, 8, 1.0, 0.8, wmat('#d8403a', padT, 1));
-  K.box(-4, 1.0, -14.4, 8.2, 0.06, 0.95, lam('#e8e0d0'), false); { const nose = K.put(new THREE.CylinderGeometry(0.05, 0.05, 8.2, 10), lam('#e8e0d0'), -4, 1.0, -13.93); nose.rotation.z = Math.PI/2; }
+  K.box(-4, 0, -14.4, 8, 1.0, 0.8, wmat('#ff4a44', padT, 1));
+  K.box(-4, 1.0, -14.4, 8.2, 0.06, 0.95, lam('#f4ece0'), false); { const nose = K.put(new THREE.CylinderGeometry(0.05, 0.05, 8.2, 10), lam('#f4ece0'), -4, 1.0, -13.93); nose.rotation.z = PI/2; }
   K.box(-4, 1.06, -14.55, 7.6, 0.5, 0.5, new THREE.MeshLambertMaterial({ color: '#a8d8f0', transparent: true, opacity: 0.3 }), false);
   K.box(-4, 1.56, -14.55, 7.7, 0.04, 0.55, lam('#c8c8d0'), false);
-  K.box(-4, 0, -15.6, 8, 2.6, 0.6, lam('#2a2030'));
-  const plushM = ['#c88a5a', '#e8a0c0', '#8ad0f0', '#f0e080', '#a0e0a0'].map(c => lam(c));
+  K.box(-4, 0, -15.6, 8, 2.6, 0.6, lam('#3a2a50'));
+  const plushM = ['#c88a5a', '#ffa0c8', '#8ad8ff', '#fff080', '#a0f0a0'].map(c => lam(c));
   for (let i = 0; i < 16; i++) { const x = -7.6 + i*0.48, y = 1.25 + (i % 2)*0.7; const p = K.put(new THREE.SphereGeometry(0.17, 10, 8), plushM[i % 5], x, y, -15.2); p.scale.set(1, 1.1, 0.9); }
   K.sign('PRIZES', 2.4, 0.5, -4, 3.0, -15.28, 0, { fg: '#ffe02a', bg: '#2a1030', border: '#ffe02a' });
 
-  // ---- the big play frame: three padded decks on blue tube posts, with towers either side ----
+  // ---- the big play frame: padded decks on blue tube posts, with towers either side ----
   const decks = [[-10, -2, -7, 5, 2.8, RED], [-2, 6, -7, 5, 4.4, YEL], [-6, 2, -1, 5, 6.0, GRN], [9, 12, 0, 4, 4.4, BLU], [-8, -4, 8, 11, 2.8, PUR]];
-  const glowCols = ['#ff4a4a', '#ffd02a', '#4aff6a', '#4a9aff', '#d05aff'];
   decks.forEach(([x0, x1, z0, z1, y, m], i) => {
     K.box((x0 + x1)/2, y - 0.15, (z0 + z1)/2, x1 - x0, 0.15, z1 - z0, m);
-    const nm = neonMat(glowCols[i]);   // a glowing strip round each deck's edge: about the only light in here
+    const nm = neonMat(glowCols[i]);
     K.box((x0 + x1)/2, y - 0.17, z0 - 0.02, x1 - x0, 0.04, 0.04, nm, false); K.box((x0 + x1)/2, y - 0.17, z1 + 0.02, x1 - x0, 0.04, 0.04, nm, false);
     K.box(x0 - 0.02, y - 0.17, (z0 + z1)/2, 0.04, 0.04, z1 - z0, nm, false); K.box(x1 + 0.02, y - 0.17, (z0 + z1)/2, 0.04, 0.04, z1 - z0, nm, false);
   });
@@ -6658,34 +6710,24 @@ function buildPlay(K) {
     const geo = postGeo[h] ||= new THREE.CylinderGeometry(0.1, 0.1, h, 10);
     K.put(geo, tubeM, x, h/2, z); K.put(CAP, capM, x, h, z); K.solid(x, 0, z, 0.22, h, 0.22);
   }
-  // modelled: pointed roofs on the two towers (on four tall corner poles), foam pads round the bottom of every post,
-  // a skirting board round the room
   for (const [x0, x1, z0, z1, y, rm] of [[9, 12, 0, 4, 4.4, RED], [-8, -4, 8, 11, 2.8, YEL]]) {
-    for (const x of [x0, x1]) for (const z of [z0, z1]) { K.put(new THREE.CylinderGeometry(0.08, 0.08, 2.0, 10), tubeM, x, y + 1.0 + 1.0, z); K.solid(x, y + 1.0, z, 0.18, 2.0, 0.18); }
-    const r = K.put(new THREE.ConeGeometry(Math.hypot(x1 - x0, z1 - z0)/2 + 0.45, 1.2, 4), rm, (x0 + x1)/2, y + 3.6, (z0 + z1)/2); r.rotation.y = Math.PI/4; r.scale.set((x1 - x0 + 0.9)/(z1 - z0 + 0.9) > 1 ? 1 : 1, 1, 1);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) { K.put(new THREE.CylinderGeometry(0.08, 0.08, 2.0, 10), tubeM, x, y + 2.0, z); K.solid(x, y + 1.0, z, 0.18, 2.0, 0.18); }
+    const r = K.put(new THREE.ConeGeometry(Math.hypot(x1 - x0, z1 - z0)/2 + 0.45, 1.2, 4), rm, (x0 + x1)/2, y + 3.6, (z0 + z1)/2); r.rotation.y = PI/4;
     K.solid((x0 + x1)/2, y + 3.0, (z0 + z1)/2, x1 - x0 + 0.4, 0.2, z1 - z0 + 0.4);
     K.put(CAP, capM, (x0 + x1)/2, y + 4.25, (z0 + z1)/2);
   }
   const FOAM = new THREE.CylinderGeometry(0.2, 0.2, 0.5, 14), foamCols = [RED, YEL, GRN, PUR];
   posts.forEach(([x, z], i) => { if (topAt(x, z) + 1.0 >= 1.5) { K.put(FOAM, foamCols[i % 4], x, 0.25, z); K.solid(x, 0, z, 0.4, 0.5, 0.4); } });
-  const skirt = lam('#141020');
-  K.box(0, 0, -D + 0.04, 2*W, 0.2, 0.08, skirt, false); K.box(0, 0, D - 0.04, 2*W, 0.2, 0.08, skirt, false);
-  K.box(-W + 0.04, 0, 0, 0.08, 0.2, 2*D, skirt, false); K.box(W - 0.04, 0, 0, 0.08, 0.2, 2*D, skirt, false);
   // climbing nets
-  const netT = repTex(canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#e8e0c8'; c.lineWidth = 7; for (let i = 0; i <= 2; i++) { c.beginPath(); c.moveTo(0, i*64); c.lineTo(w, i*64); c.stroke(); c.beginPath(); c.moveTo(i*64, 0); c.lineTo(i*64, h); c.stroke(); } }));
-  const netM = new THREE.MeshLambertMaterial({ map: netT, alphaTest: 0.45, side: THREE.DoubleSide, color: '#d8d0b8' });
+  const netT = repTex(canvasTex(128, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#ffffff'; c.lineWidth = 7; for (let i = 0; i <= 2; i++) { c.beginPath(); c.moveTo(0, i*64); c.lineTo(w, i*64); c.stroke(); c.beginPath(); c.moveTo(i*64, 0); c.lineTo(i*64, h); c.stroke(); } }));
+  const netM = new THREE.MeshLambertMaterial({ map: netT, alphaTest: 0.45, side: THREE.DoubleSide, color: '#f0e8d0' });
   const net = (x, y0, z, w, h, alongX) => {
     const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i)*w/0.5, uv.getY(i)*h/0.5);
-    K.put(geo, netM, x, y0 + h/2, z, alongX ? 0 : Math.PI/2);
+    K.put(geo, netM, x, y0 + h/2, z, alongX ? 0 : PI/2);
     K.solid(x, y0, z, alongX ? w : 0.08, h, alongX ? 0.08 : w);
   };
-  net(-6, 0, -7.06, 8, 2.8, true);         // up to the red deck
-  net(6.06, 0, -3.25, 7.5, 4.4, false);    // up to the yellow deck
-  net(0, 4.4, -1.04, 4, 1.6, true);        // yellow deck up to the green one
-  net(-4, 2.8, -1.04, 4, 3.2, true);       // red deck up to the green one
-  net(-8.06, 0, 9.5, 3, 2.8, false);       // up the purple tower
-  net(12.06, 0, 2, 4, 4.4, false);         // up the blue tower
+  net(-6, 0, -7.06, 8, 2.8, true); net(6.06, 0, -3.25, 7.5, 4.4, false); net(0, 4.4, -1.04, 4, 1.6, true); net(-4, 2.8, -1.04, 4, 3.2, true); net(-8.06, 0, 9.5, 3, 2.8, false); net(12.06, 0, 2, 4, 4.4, false);
   // stairs (the monster can climb these too)
   const stairsX = (xEnd, z0, z1, y0, y1, n, run, mats) => {
     for (let i = 0; i < n; i++) { const top = y0 + (y1 - y0)*(i + 1)/n, xs = xEnd - run*(n - i); K.box(xs + run/2, y0, (z0 + z1)/2, run, top - y0, z1 - z0, mats[i % mats.length]); }
@@ -6693,12 +6735,12 @@ function buildPlay(K) {
   stairsX(-10, -5, -3, 0, 2.8, 9, 0.42, [BLU, YEL]);
   stairsX(-2, -7, -5, 2.8, 4.4, 6, 0.42, [GRN, RED]);
   // crawl tunnels: too small for the monster
-  const tubeMats = [shiny('#e8402a', '#ffb0a0', 70), shiny('#f0c020', '#fff0a0', 70), shiny('#30a0f0', '#b0e0ff', 70)];
+  const tubeMats = [shiny('#ff4a2a', '#ffb0a0', 70), shiny('#ffd020', '#fff0a0', 70), shiny('#30a8ff', '#b0e0ff', 70)];
   tubeMats.forEach(m => { m.side = THREE.DoubleSide; });
   const tunnel = (x0, z0, x1, z1, y, mi) => {
     const alongX = z0 === z1, len = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0), cx = (x0 + x1)/2, cz = (z0 + z1)/2;
-    const geo = new THREE.CylinderGeometry(0.72, 0.72, len, 18, 1, true); geo.rotateX(Math.PI/2);
-    K.put(geo, tubeMats[mi], cx, y + 0.5, cz, alongX ? Math.PI/2 : 0);
+    const geo = new THREE.CylinderGeometry(0.72, 0.72, len, 18, 1, true); geo.rotateX(PI/2);
+    K.put(geo, tubeMats[mi], cx, y + 0.5, cz, alongX ? PI/2 : 0);
     K.solid(cx, y - 0.1, cz, alongX ? len : 1.2, 0.1, alongX ? 1.2 : len);
     K.solid(cx, y + 1.05, cz, alongX ? len : 1.2, 0.1, alongX ? 1.2 : len);
     if (alongX) { K.solid(cx, y, cz - 0.6, len, 1.05, 0.1); K.solid(cx, y, cz + 0.6, len, 1.05, 0.1); }
@@ -6707,56 +6749,235 @@ function buildPlay(K) {
   tunnel(6, 2, 9, 2, 4.4, 0);
   tunnel(-7, 5, -7, 8, 2.8, 1);
   tunnel(-17, 13.5, -12, 13.5, 0, 2);
-  // the big slide, from the green deck right down to the floor
-  {
-    const z0 = 5, z1 = 13, y0 = 6.0, y1 = 0.35, len = Math.hypot(z1 - z0, y0 - y1), ang = Math.atan2(y0 - y1, z1 - z0);
-    const slideM = shiny('#f0c020', '#fff6c0', 80);
-    const s = K.put(UBOX, slideM, 0, (y0 + y1)/2, (z0 + z1)/2); s.scale.set(1.1, 0.08, len); s.rotation.x = ang;
-    for (const sx of [-0.58, 0.58]) { const w = K.put(UBOX, tubeMats[0], sx, (y0 + y1)/2 + 0.16, (z0 + z1)/2); w.scale.set(0.06, 0.34, len); w.rotation.x = ang; }
-    for (let i = 0; i < 16; i++) { const t = (i + 0.5)/16; K.solid(0, y0 + (y1 - y0)*t - 0.12, z0 + (z1 - z0)*t, 1.1, 0.1, (z1 - z0)/16 + 0.02); }
-    for (const z of [9, 12]) { const h = y0 + (y1 - y0)*(z - z0)/(z1 - z0) - 0.05; K.put(new THREE.CylinderGeometry(0.08, 0.08, h, 8), tubeM, 0, h/2, z); K.solid(0, 0, z, 0.2, h - 0.15, 0.2); }
-  }
+  tunnel(-46, -12, -46, -18, 0, 0);
+  tunnel(30, 14, 36, 14, 0, 1);
+  // a slide made of short solid steps under a smooth top, from (x, y0, z0) down to (x, y1, z1) along z
+  const slideM = shiny('#ffd02a', '#fff6c0', 80), slideM2 = shiny('#2ad0c8', '#c0fff6', 80);
+  const slideZ = (x, z0, z1, y0, y1, m, wave = 0) => {
+    const n = 24, dir = Math.sign(z1 - z0), seg = Math.abs(z1 - z0)/n;
+    const yAt = t => y0 + (y1 - y0)*t + (wave ? Math.sin(t*PI*3)*wave*(1 - t) : 0);
+    for (let i = 0; i < n; i++) {
+      const ta = i/n, tb = (i + 1)/n, ya = yAt(ta), yb = yAt(tb), za = z0 + (z1 - z0)*ta, zb = z0 + (z1 - z0)*tb;
+      const len = Math.hypot(zb - za, yb - ya), ang = Math.atan2(ya - yb, (zb - za)*dir)*dir;
+      const s = K.put(UBOX, m, x, (ya + yb)/2, (za + zb)/2); s.scale.set(1.1, 0.08, len + 0.02); s.rotation.x = ang;
+      for (const sx of [-0.58, 0.58]) { const w = K.put(UBOX, tubeMats[0], x + sx, (ya + yb)/2 + 0.16, (za + zb)/2); w.scale.set(0.06, 0.34, len + 0.02); w.rotation.x = ang; }
+      K.solid(x, (ya + yb)/2 - 0.12, (za + zb)/2, 1.1, 0.1, seg + 0.02);
+      K.solid(x - 0.6, (ya + yb)/2 - 0.1, (za + zb)/2, 0.06, 0.5, seg); K.solid(x + 0.6, (ya + yb)/2 - 0.1, (za + zb)/2, 0.06, 0.5, seg);
+    }
+    for (let i = 1; i < 4; i++) { const t = i/4, h = yAt(t) - 0.05, z = z0 + (z1 - z0)*t; K.put(new THREE.CylinderGeometry(0.08, 0.08, h, 8), tubeM, x, h/2, z); K.solid(x, 0, z, 0.2, h - 0.15, 0.2); }
+  };
+  slideZ(0, 5, 13, 6.0, 0.35, slideM);   // the big slide off the green deck
+
   // ball pits (the monster wades straight through)
   let balls = null;
-  const BALL = new THREE.IcosahedronGeometry(0.12, 0); { const p = BALL.attributes.position, n = BALL.attributes.normal, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }   // (rounded shading, same few triangles)
-  const ballCols = ['#e8413c', '#36c060', '#3a6cf0', '#f4c62c', '#c046e8', '#ff8a2a'];
+  const BALL = new THREE.IcosahedronGeometry(0.12, 0); { const p = BALL.attributes.position, n = BALL.attributes.normal, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
+  const ballCols = ['#ff4a44', '#3ed060', '#3a78ff', '#ffd02a', '#c046ff', '#ff8a2a'];
   const ballSpots = [], pits = [];
-  const ballFill = new THREE.MeshLambertMaterial({ map: repTex(canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#101018'; c.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { c.fillStyle = ballCols[i % 6]; c.beginPath(); c.arc(R2()*w, R2()*h, 7 + R2()*3, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,0.25)'; } })) });
+  const ballFill = new THREE.MeshLambertMaterial({ map: repTex(canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#101018'; c.fillRect(0, 0, w, h); for (let i = 0; i < 700; i++) { c.fillStyle = ballCols[i % 6]; c.beginPath(); c.arc(R2()*w, R2()*h, 7 + R2()*3, 0, 7); c.fill(); } })) });
   ballFill.map.repeat.set(4, 4);
-  const pit = (x0, x1, z0, z1) => {
+  const pit = (x0, x1, z0, z1, step = 0.21, wallM = BLU) => {
     const t = 0.25, h = 0.6;
-    K.box((x0 + x1)/2, 0, z0, x1 - x0 + t, h, t, BLU); K.box((x0 + x1)/2, 0, z1, x1 - x0 + t, h, t, BLU);
-    K.box(x0, 0, (z0 + z1)/2, t, h, z1 - z0, BLU); K.box(x1, 0, (z0 + z1)/2, t, h, z1 - z0, BLU);
-    K.box((x0 + x1)/2, 0, (z0 + z1)/2, x1 - x0 - t, 0.3, z1 - z0 - t, ballFill, false);   // (packed balls underneath: you wade in up to your knees)
-    pits.push([K.O.x + x0, K.O.x + x1, K.O.z + z0, K.O.z + z1]);
-    for (let x = x0 + 0.25; x < x1 - 0.15; x += 0.21) for (let z = z0 + 0.25; z < z1 - 0.15; z += 0.21) {
+    K.box((x0 + x1)/2, 0, z0, x1 - x0 + t, h, t, wallM); K.box((x0 + x1)/2, 0, z1, x1 - x0 + t, h, t, wallM);
+    K.box(x0, 0, (z0 + z1)/2, t, h, z1 - z0, wallM); K.box(x1, 0, (z0 + z1)/2, t, h, z1 - z0, wallM);
+    K.box((x0 + x1)/2, 0, (z0 + z1)/2, x1 - x0 - t, 0.3, z1 - z0 - t, ballFill, false);
+    pits.push([O.x + x0, O.x + x1, O.z + z0, O.z + z1]);
+    for (let x = x0 + 0.25; x < x1 - 0.15; x += step) for (let z = z0 + 0.25; z < z1 - 0.15; z += step) {
       ballSpots.push([x + (R2() - 0.5)*0.08, 0.44 + R2()*0.08, z + (R2() - 0.5)*0.08]);
-      if (R2() < 0.45) ballSpots.push([x + (R2() - 0.5)*0.1, 0.3 + R2()*0.04, z + (R2() - 0.5)*0.1]);
+      if (R2() < 0.3) ballSpots.push([x + (R2() - 0.5)*0.1, 0.3 + R2()*0.04, z + (R2() - 0.5)*0.1]);
     }
   };
   pit(3, 10, 7, 13); pit(0, 5, -5, 3);
-  {
-    const im = new THREE.InstancedMesh(BALL, new THREE.MeshLambertMaterial({ color: '#ffffff' }), ballSpots.length), M4 = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), one = new V3(1, 1, 1);
-    ballSpots.forEach(([x, y, z], i) => { im.setMatrixAt(i, M4.compose(new V3(K.O.x + x, K.O.y + y, K.O.z + z), q, one)); im.setColorAt(i, col.set(ballCols[i % ballCols.length])); });
-    im.computeBoundingSphere(); K.g.add(im);
-    balls = { im, n: ballSpots.length, base: new Float32Array(ballSpots.flatMap(([x, y, z]) => [K.O.x + x, K.O.y + y, K.O.z + z])), off: new Float32Array(ballSpots.length*3), M4, q, one, v: new V3() };
+  // the MEGA BALL PIT, with a little tower and a tube slide that drops you into it
+  pit(-48, -36, -6, 6, 0.28, PINK);
+  K.sign('MEGA BALL PIT', 6, 1, -42, 4.2, -6.6, 0, { bg: '#ff6ab4', fg: '#ffffff', border: '#ffd84a', size: 0.66 });
+  K.box(-33.5, 0, 0, 3, 3.2, 3, YEL); K.box(-33.5, 3.2, -1.4, 3, 1.0, 0.2, RED); K.box(-34.65, 3.2, 1.4, 0.7, 1.0, 0.2, RED); K.box(-32.35, 3.2, 1.4, 0.7, 1.0, 0.2, RED); K.box(-32.1, 3.2, 0, 0.2, 1.0, 2.6, RED);
+  for (let i = 0; i < 8; i++) { const top = 0.4*(i + 1); K.box(-33.5, 0, 1.5 + 0.42*(7 - i) + 0.21, 1.6, top, 0.42, i % 2 ? BLU : GRN); }   // steps up its back
+  { // the drop slide: a short steep yellow chute from the tower down into the balls
+    const x0 = -35, x1 = -40, y0 = 3.2, y1 = 0.6, len = Math.hypot(x1 - x0, y0 - y1), ang = Math.atan2(y0 - y1, x0 - x1);
+    const s = K.put(UBOX, slideM, (x0 + x1)/2, (y0 + y1)/2, 0); s.scale.set(len, 0.08, 1.1); s.rotation.z = ang;
+    for (const sz of [-0.58, 0.58]) { const w = K.put(UBOX, tubeMats[2], (x0 + x1)/2, (y0 + y1)/2 + 0.16, sz); w.scale.set(len, 0.34, 0.06); w.rotation.z = ang; }
+    for (let i = 0; i < 10; i++) { const t = (i + 0.5)/10; K.solid(x0 + (x1 - x0)*t, y0 + (y1 - y0)*t - 0.12, 0, Math.abs(x1 - x0)/10 + 0.02, 0.1, 1.1); }
   }
+
+  // ---- the TRAMPOLINE PARK (north-west): a padded deck with sunken mats that throw you up ----
+  const tramps = [];
+  {
+    const x0 = -49.9, x1 = -15, z0 = -39.9, z1 = -21, top = 0.5;
+    K.box((x0 + x1)/2, 0, (z0 + z1)/2, x1 - x0, top, z1 - z0, BLU);
+    const matM = lam('#141420'), rimCols = [RED, YEL, GRN, ORG, PUR, TEAL];
+    let k = 0;
+    for (let x = x0 + 2.6; x < x1 - 1.5; x += 4.4) for (let z = z0 + 2.6; z < z1 - 1.5; z += 4.4) {
+      K.box(x, top, z, 3.4, 0.012, 3.4, matM, false);
+      const rm = rimCols[k++ % 6];
+      for (const s of [-1, 1]) { K.box(x + s*1.85, top, z, 0.3, 0.09, 4.0, rm, false); K.box(x, top, z + s*1.85, 4.0, 0.09, 0.3, rm, false); }
+      tramps.push([O.x + x - 1.75, O.x + x + 1.75, O.z + z - 1.75, O.z + z + 1.75, O.y + top, 7.5]);
+    }
+    // padded walls round it (open on the east side and halfway along the south side)
+    K.box((x0 + x0 + 16)/2, 0, z1 + 0.15, 16, 1.5, 0.3, PINK);
+    // slanted wall-trampolines along the back: bounce off them too
+    for (let x = x0 + 3; x < x1 - 2; x += 6) { const w = K.put(UBOX, lam('#141420'), x, 1.6, z0 + 0.4); w.scale.set(4, 2.2, 0.08); w.rotation.x = 0.5; }
+    K.sign('BOUNCE ZONE', 8, 1.4, (x0 + x1)/2, 5, -D + 0.04, 0, { bg: '#3a78ff', fg: '#ffffff', border: '#ffd84a', size: 0.66 });
+  }
+  // ---- the FOAM PIT: jump off the ledge into a sea of soft blocks ----
+  {
+    const x0 = -12, x1 = -3, z0 = -39.9, z1 = -28;
+    for (const [x, z, sx, sz] of [[(x0 + x1)/2, z1, x1 - x0, 0.3], [x1, (z0 + z1)/2, 0.3, z1 - z0]]) K.box(x, 0, z, sx, 1.0, sz, TEAL);
+    K.box(-13.5, 0, (z0 + z1)/2, 3, 2.6, z1 - z0, ORG);   // the jumping ledge (climb it from the trampolines)
+    for (let i = 0; i < 6; i++) K.box(-13.5, 2.6, z0 + 0.6 + i*1.8, 0.2, 0.9, 0.2, tubeM, false);
+    const cubeCols = ['#ff6ab4', '#ffd02a', '#3a78ff', '#3ed060', '#ffffff'], spots = [];
+    for (let x = x0 + 0.3; x < x1 - 0.2; x += 0.42) for (let z = z0 + 0.3; z < z1 - 0.2; z += 0.42) spots.push([x + (R2() - 0.5)*0.12, 0.2 + R2()*0.55, z + (R2() - 0.5)*0.12]);
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.36, 0.36), new THREE.MeshLambertMaterial({ color: '#ffffff' }), spots.length), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), col = new THREE.Color();
+    spots.forEach(([x, y, z], i) => { q.setFromEuler(e.set(R2()*3, R2()*3, R2()*3)); im.setMatrixAt(i, M4.compose(new V3(O.x + x, O.y + y, O.z + z), q, new V3(1, 1, 1))); im.setColorAt(i, col.set(cubeCols[i % 5])); });
+    im.computeBoundingSphere(); K.g.add(im);
+    K.sign('FOAM PIT', 4, 0.8, (x0 + x1)/2, 4.4, -D + 0.04, 0, { bg: '#2ad0c8', fg: '#ffffff', border: '#ffffff' });
+  }
+
+  // ---- the SLIDE TOWER (north-east) with a CLIMBING WALL up to its top ----
+  {
+    const tx0 = 14, tx1 = 22, tz0 = -38.5, tz1 = -30;
+    K.box((tx0 + tx1)/2, 3.8, (tz0 + tz1)/2, tx1 - tx0, 0.2, tz1 - tz0, GRN);
+    K.box((15.6 + tx1)/2, 7.8, (tz0 + tz1)/2, tx1 - 15.6, 0.2, tz1 - tz0, RED);   // (the top deck leaves a gap on the west side for the net)
+    K.box((tx0 + tx1)/2, 3.78, tz1 + 0.02, tx1 - tx0, 0.05, 0.05, neonMat('#4aff6a'), false); K.box((15.6 + tx1)/2, 7.78, tz1 + 0.02, tx1 - 15.6, 0.05, 0.05, neonMat('#ff4a4a'), false);
+    for (const x of [tx0, tx1]) for (const z of [tz0 + 0.3, tz1]) { K.put(new THREE.CylinderGeometry(0.14, 0.14, 10, 12), tubeM, x, 5, z); K.solid(x, 0, z, 0.3, 10, 0.3); K.put(CAP, capM, x, 10, z); }
+    K.box((15.6 + tx1)/2, 8, tz0 + 0.3, tx1 - 15.6, 1.1, 0.1, YEL);
+    for (const [a, b] of [[15.6, 15.45], [16.55, 19.45], [20.55, 22]]) if (b > a) K.box((a + b)/2, 8, tz1, b - a, 1.1, 0.1, YEL);   // (gaps at the tops of the slides)
+    { const r = K.put(new THREE.ConeGeometry(6.2, 2.4, 4), PUR, (tx0 + tx1)/2, 11.2, (tz0 + tz1)/2); r.rotation.y = PI/4; }
+    // stairs up the west side to the first deck, a net from the first deck to the second
+    for (let i = 0; i < 10; i++) { const top = 0.4*(i + 1); K.box(tx0 - 0.9, 0, tz1 - 0.5 - 0.42*i - 0.21 - 0.0, 1.6, top, 0.42, i % 2 ? YEL : BLU); }
+    K.box(tx0 - 0.9, 0, tz1 - 0.5 - 4.2 - 1.0, 1.6, 4, 2.0, YEL);
+    net(tx0 + 0.42, 4, (tz0 + tz1)/2, tz1 - tz0 - 1, 4, false);
+    slideZ(16, tz1, -10, 8, 0.35, slideM, 0);                 // the long straight one
+    slideZ(20, tz1, -10, 8, 0.35, slideM2, 0.9);              // the wavy one
+    K.sign('SUPER SLIDES', 6, 1.0, (tx0 + tx1)/2, 12.6, -D + 0.04, 0, { bg: '#ff4a44', fg: '#ffffff', border: '#ffd84a', size: 0.66 });
+    // climbing wall on the north wall, east of the tower, up to a ledge that joins the top deck
+    const holdCols = [RED, YEL, GRN, BLU, PUR, ORG, PINK];
+    K.box(31, 0, -D + 0.25, 18, 8, 0.3, TEAL, false);
+    for (let i = 0; i < 70; i++) { const x = 23 + R2()*16, y = 0.4 + R2()*7.4, s = 0.2 + R2()*0.14; K.box(x, y, -D + 0.5, s, s*0.8, 0.34, holdCols[i % 7]); }
+    K.box(31, 7.8, -D + 1.6, 18, 0.2, 2.8, GRN);   // the ledge
+    K.box(31, 8, -36.65, 18, 1.0, 0.1, YEL);
+    K.sign('CLIMB TO THE TOP!', 6, 0.8, 31, 9.2, -D + 0.04, 0, { bg: '#2ad0c8', fg: '#ffffff', border: '#ffffff' });
+  }
+
+  // ---- the CAROUSEL (south-west): it still turns, slowly, and takes you round with it ----
+  const CX = -22, CZ = 28, CR = 6, CTOP = 0.35;
+  const caro = new THREE.Group();
+  const horses = [];
+  {
+    // the floor of it (fixed, for walking on: an outline of strips approximating the disc)
+    for (let z = -CR + 0.5; z < CR; z += 1) { const hx = Math.sqrt(Math.max(0, CR*CR - z*z)); K.solid(CX, 0, CZ + z, hx*2 - 0.2, CTOP, 1.0); }
+    K.solid(CX, 0, CZ, 1.4, 6.5, 1.4);   // the middle
+    K.put(new THREE.CylinderGeometry(CR + 0.3, CR + 0.4, 0.06, 40), lam('#f4d27a'), CX, 0.02, CZ);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(CR, CR, CTOP, 40), shiny('#ffffff', '#ffffff', 30)); disc.position.y = CTOP/2; caro.add(disc);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(CR + 0.02, CR + 0.02, 0.14, 40, 1, true), lam('#ff4ab0')); rim.position.y = CTOP - 0.07; caro.add(rim);
+    const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 5.2, 16), shiny('#ffd02a', '#fff6c0', 60)); mid.position.y = 2.9; caro.add(mid);
+    const midP = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 2.4, 16), lam('#ff6ab4')); midP.position.y = 1.5; caro.add(midP);
+    // the striped roof
+    const roofT = canvasTex(512, 64, (c, w, h) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#ffffff' : '#ff4a6a'; c.fillRect(i*w/16, 0, w/16, h); } });
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(CR + 0.6, 2.2, 16, 1), new THREE.MeshLambertMaterial({ map: roofT })); roof.position.y = 6.6; caro.add(roof);
+    const valT = canvasTex(512, 64, (c, w, h) => { c.fillStyle = '#ffd02a'; c.fillRect(0, 0, w, h); c.fillStyle = '#ff4a6a'; for (let i = 0; i < 32; i++) { c.beginPath(); c.arc((i + 0.5)*w/32, h, w/64, PI, 0); c.fill(); } });
+    const val = new THREE.Mesh(new THREE.CylinderGeometry(CR + 0.6, CR + 0.6, 0.6, 32, 1, true), new THREE.MeshLambertMaterial({ map: valT, side: THREE.DoubleSide })); val.position.y = 5.3; caro.add(val);
+    const topB = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), capM); topB.position.y = 7.8; caro.add(topB);
+    const bulbM = new THREE.MeshBasicMaterial({ color: '#fff4c0' }), bG = new THREE.SphereGeometry(0.06, 6, 5);
+    for (let i = 0; i < 32; i++) { const a = i/32*PI*2, b = new THREE.Mesh(bG, bulbM); b.position.set(Math.cos(a)*(CR + 0.62), 5.0, Math.sin(a)*(CR + 0.62)); caro.add(b); }
+    // the horses (and a pig, a duck and a frog), on brass poles, bobbing
+    const brass = shiny('#e8c060', '#fff0c0', 80), poleG = new THREE.CylinderGeometry(0.045, 0.045, 4.8, 8);
+    const kinds = [['#ffffff', '#ff6ab4'], ['#ffd02a', '#3a78ff'], ['#ff9ac8', '#ffffff'], ['#8ad8ff', '#ffd02a'], ['#ffffff', '#3ed060'], ['#c8a0ff', '#ff4a44'], ['#3ed060', '#ffd02a'], ['#ff8a2a', '#ffffff']];
+    kinds.forEach(([bodyC, maneC], i) => {
+      for (const ring of [4.4, 2.6]) {
+        if (ring < 3 && i % 2) continue;
+        const a = (i + (ring < 3 ? 0.5 : 0))/kinds.length*PI*2, hx = Math.cos(a)*ring, hz = Math.sin(a)*ring;
+        const pole = new THREE.Mesh(poleG, brass); pole.position.set(hx, CTOP + 2.4, hz); caro.add(pole);
+        const h = new THREE.Group(), bm = shiny(bodyC, '#ffffff', 50), mm = lam(maneC);
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.8, 4, 10), bm); body.rotation.z = PI/2; h.add(body);
+        const neck = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.4, 4, 8), bm); neck.position.set(0.5, 0.32, 0); neck.rotation.z = -0.6; h.add(neck);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.22), bm); head.position.set(0.75, 0.55, 0); head.rotation.z = -0.4; h.add(head);
+        const mane = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.08), mm); mane.position.set(0.42, 0.52, 0); mane.rotation.z = -0.6; h.add(mane);
+        for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), darkM); e.position.set(0.82, 0.6, s*0.11); h.add(e); }
+        for (const [lx, lz] of [[-0.35, -0.12], [-0.35, 0.12], [0.35, -0.12], [0.35, 0.12]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.55, 6), bm); l.position.set(lx, -0.38, lz); l.rotation.z = lx > 0 ? 0.5 : -0.5; h.add(l); }
+        const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.5), mm); saddle.position.set(-0.05, 0.28, 0); h.add(saddle);
+        h.position.set(hx, CTOP + 1.3, hz); h.rotation.y = -a - PI/2 + PI;   // facing the way it travels
+        caro.add(h); horses.push({ h, ph: i*0.9 + ring });
+      }
+    });
+    K.obj(caro, CX, 0, CZ, 0, true);
+    K.sign('THE WIGGLY GO-ROUND', 7, 1.0, CX, 9.5, D - 0.04, PI, { bg: '#ff4a6a', fg: '#ffffff', border: '#ffd84a', size: 0.62 });
+  }
+
+  // ---- the BOUNCE CASTLE (south-east): the whole floor bounces ----
+  {
+    const x0 = 6, x1 = 22, z0 = 22, z1 = 36, top = 0.7;
+    const inflM = wmat('#ff6ab4', padT, 0.8), inflM2 = wmat('#3a78ff', padT, 0.8), inflM3 = wmat('#ffd02a', padT, 0.8);
+    K.box((x0 + x1)/2, 0, (z0 + z1)/2, x1 - x0, top, z1 - z0, inflM3);
+    tramps.push([O.x + x0 + 0.6, O.x + x1 - 0.6, O.z + z0 + 0.6, O.z + z1 - 0.6, O.y + top, 5.5]);
+    K.box((x0 + x1)/2, top, z1 - 0.3, x1 - x0, 3, 0.6, inflM2); K.box(x0 + 0.3, top, (z0 + z1)/2, 0.6, 3, z1 - z0, inflM2); K.box(x1 - 0.3, top, (z0 + z1)/2, 0.6, 3, z1 - z0, inflM2);
+    K.box((x0 + 12)/2, top, z0 + 0.3, 12 - x0, 3, 0.6, inflM2); K.box((16 + x1)/2, top, z0 + 0.3, x1 - 16, 3, 0.6, inflM2);
+    K.box(14, top + 2.4, z0 + 0.3, 4, 0.6, 0.6, inflM2);   // over the doorway
+    for (let x = x0 + 1; x < x1; x += 2) K.box(x, top + 3, z1 - 0.3, 1, 0.6, 0.6, inflM, false);   // battlements
+    const turG = new THREE.CylinderGeometry(1.1, 1.1, 5, 16), coneG = new THREE.ConeGeometry(1.4, 2, 16);
+    for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { K.put(turG, inflM, x, 2.5, z); K.solid(x, 0, z, 2, 5, 2); K.put(coneG, inflM2, x, 6, z); K.put(CAP, capM, x, 7.05, z); }
+    // a netted window each side so you can see in
+    K.sign('BOUNCY CASTLE', 6, 1.0, 14, 6.6, z0 - 0.02, PI, { bg: '#ffd02a', fg: '#ff4ab0', border: '#ff4ab0', size: 0.62 });
+    const nM = netM; for (const x of [x0 + 0.62, x1 - 0.62]) K.put(new THREE.PlaneGeometry(6, 1.4), nM, x, top + 1.8, (z0 + z1)/2, PI/2);
+  }
+
+  // ---- the ARCADE CORNER (south-east, beside the party room) ----
+  {
+    const cabCols = ['#ff4a44', '#3a78ff', '#a65aff', '#3ed060', '#ff8a2a', '#ff6ab4'];
+    const games = ['WIGGLE RACE', 'CLAW!', 'BALL BLAST', 'TICKETS!', 'WHACK IT', 'SPIN 2 WIN'];
+    for (let i = 0; i < 6; i++) {
+      const x = 28 + i*1.7, z = D - 1.0;
+      K.box(x, 0, z, 1.3, 2.0, 1.1, lam(cabCols[i]));
+      K.box(x, 1.0, z - 0.6, 0.9, 0.7, 0.05, new THREE.MeshBasicMaterial({ color: ['#9ad8ff', '#ffe08a', '#c8ffb0'][i % 3] }), false);
+      K.sign(games[i], 1.2, 0.3, x, 2.2, z - 0.57, PI, { bg: '#16122a', fg: '#ffffff', border: cabCols[i], size: 0.55 });
+    }
+    K.sign('ARCADE', 4, 0.8, 32.5, 4.4, D - 0.04, PI, { bg: '#16122a', fg: '#ffd84a', border: '#a65aff', glow: '#a65aff' });
+  }
+
+  // a few toddler soft-play shapes scattered round, to hide behind
+  for (const [x, z, s, m] of [[-30, 14, 1.4, RED], [-28, 17, 1.0, YEL], [-34, 18, 1.2, GRN], [24, 4, 1.2, PUR], [27, -6, 1.6, BLU], [30, -2, 1.0, ORG], [-26, -16, 1.3, TEAL], [36, 24, 1.5, RED], [32, 28, 1.0, YEL]]) K.box(x, 0, z, s, s, s, m);
+  // balloons drifting up by the ceiling all over
+  for (let i = 0; i < 30; i++) balloonAt(-46 + R2()*92, H - 1.5 - R2()*2, -36 + R2()*72, i);
+
   // lights: the moving lamps come to whichever of these you're nearest
-  for (const [x, y, z] of [[-4, 7.3, -1], [6, 7.3, 9], [-17, 7.3, -8], [-17, 7.3, 8], [8, 7.3, -11], [-8, 7.3, 12]]) K.lamp(x, y, z);
-  K.glow(-W + 0.3, 2.6, -6, 1.6, '#ff2010', 0.35);
+  for (let x = -40; x <= 40; x += 16) for (let z = -28; z <= 28; z += 14) K.lamp(x, H - 1.2, z);
+  K.lamp(44, 6.6, 0);
+
   // the monster's waypoints
-  const P = (x, y, z) => new V3(K.O.x + x, K.O.y + y, K.O.z + z), pts = [];
-  for (let x = -21; x <= 14; x += 2.5) for (let z = -15; z <= 15; z += 2.5) pts.push(P(x, 0, z));
+  const pts = [];
+  for (let x = -48; x <= 48; x += 2.5) for (let z = -38; z <= 38; z += 2.5) pts.push(P(x, 0, z));
+  for (let x = -45.5; x <= -16; x += 2.5) for (let z = -37; z <= -22; z += 2.5) pts.push(P(x, 0.5, z));
+  for (let x = 8; x <= 20; x += 2.5) for (let z = 24; z <= 34; z += 2.5) pts.push(P(x, 0.7, z));
   for (let x = -9.4; x <= -2.5; x += 2.3) for (let z = -6.4; z <= 4.5; z += 2.2) pts.push(P(x, 2.8, z));
   for (let x = -1.4; x <= 5.5; x += 2.3) for (let z = -6.4; z <= 4.5; z += 2.2) pts.push(P(x, 4.4, z));
   pts.push(P(-14.6, 0, -4), P(-9.4, 2.8, -4), P(-5.3, 2.8, -6), P(-1.3, 4.4, -6));
+  const links = [[P(-14.6, 0, -4), P(-9.4, 2.8, -4)], [P(-5.3, 2.8, -6), P(-1.3, 4.4, -6)]];
+  for (const x of [-13, -18, -23]) links.push([P(x + 0.5, 0, -19.5), P(x + 0.5, 0.5, -22)]);   // onto the trampoline deck
+  links.push([P(14, 0, 20), P(14, 0.7, 23.5)]);                                                  // into the bounce castle
+  const spin = 0.32;   // radians a second
   return {
-    pts, links: [[P(-14.6, 0, -4), P(-9.4, 2.8, -4)], [P(-5.3, 2.8, -6), P(-1.3, 4.4, -6)]],
-    spawn: P(19, 0, 0), yaw: Math.PI/2, lkAt: P(-19, 0, 14), lantern: P(18.5, 6.6, 0),
-    safe: { x0: K.O.x + SX + 0.15, x1: K.O.x + W, z0: K.O.z - 6, z1: K.O.z + 6, top: H },
-    bounds: { x0: K.O.x - W - 0.5, x1: K.O.x + W + 0.5, z0: K.O.z - D - 0.5, z1: K.O.z + D + 0.5, y0: -0.8, y1: H + 0.6 },
-    board: [K.O.x + W - 0.07, 1.5, K.O.z + 2.6, -Math.PI/2],
-    tick(dt) { ballTick(balls, pits, dt); },
+    pts, links, tramps,
+    spawn: P(45, 0, 0), yaw: PI/2, lkAt: P(-30, 0, 30), lantern: P(44, 6.6, 0),
+    safe: { x0: O.x + PX + 0.15, x1: O.x + W, z0: O.z - 8, z1: O.z + 8, top: H },
+    bounds: { x0: O.x - W - 0.5, x1: O.x + W + 0.5, z0: O.z - D - 0.5, z1: O.z + D + 0.5, y0: -0.8, y1: H + 0.6 },
+    board: [O.x + W - 0.07, 1.5, O.z + 2.6, -PI/2],
+    tick(dt) {
+      ballTick(balls, pits, dt);
+      const a = spin*dt, t = performance.now()/1000;
+      caro.rotation.y += a;
+      for (const { h, ph } of horses) h.position.y = CTOP + 1.3 + Math.sin(t*1.6 + ph)*0.28;
+      // riding it: while you're on the disc it carries you (and your hands) round with it
+      if (!mode || dead) return;
+      headWorld(tA);
+      const cx = O.x + CX, cz = O.z + CZ, dx = tA.x - cx, dz = tA.z - cz;
+      if (dx*dx + dz*dz > (CR - 0.15)**2 || tA.y - O.y > CTOP + 2.3 || dx*dx + dz*dz < 0.9) return;
+      if (!grounded && !hands.some(hd => hd.wasTouch)) return;
+      const c = Math.cos(a), s = Math.sin(a);
+      const rot = v => { const x = v.x - cx, z = v.z - cz; v.x = cx + x*c + z*s; v.z = cz - x*s + z*c; };
+      const before = tB.copy(rig.position);
+      rot(rig.position); rig.rotation.y += a; rig.updateMatrixWorld(true);
+      lastRigPos.add(tC.copy(rig.position).sub(before));
+      for (const hd of hands) if (hd.wasTouch) rot(hd.last);
+    },
   };
 }
 
@@ -8234,10 +8455,106 @@ function exitDoor(id, x, y, z, ry) {
   const s = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.3), new THREE.MeshBasicMaterial({ map: canvasTex(440, 120, (c, w, h) => { c.fillStyle = '#16256a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f5c02e'; c.lineWidth = 9; c.strokeRect(5, 5, w - 10, h - 10); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#ffd84a'; c.font = '900 46px Nunito, sans-serif'; c.fillText('BACK TO THE', w/2, 38); c.fillStyle = '#fff'; c.fillText('FUNPLEX', w/2, 84); }) })); s.position.set(0, 2.36 + y, 0.04); g.add(s);
   WAYS.doors.push({ id, g, y, was: true });
 }
-function wayGo(id) { if (performance.now() < (WAYS.cool || 0)) return; WAYS.cool = performance.now() + 2500; for (const h of hands) pulse(h, 0.8, 250); chooseMap(id); }
+function wayGo(id) {
+  if (performance.now() < (WAYS.cool || 0)) return; WAYS.cool = performance.now() + 2500; for (const h of hands) pulse(h, 0.8, 250);
+  const from = curMap; chooseMap(id);
+  // out of Wiggle World's door you come back out of the play tube you went in by (not the safe store): find your own way back past the guard
+  if (from === 'play' && curMap === 'mall') {
+    rig.rotation.set(0, Math.PI/2, 0); rig.updateMatrixWorld(true); teleportHead(80.6, 6.3, -23); lastGood.copy(rig.position);
+    GUARD.nap = performance.now() + 3500; GUARD.pos.set(76.4, 5, -18.4);
+  }
+  // and out of Sunny Street's door you come back out of its doorway at the end of the staff corridor
+  if (from === 'tv' && curMap === 'mall') {
+    rig.rotation.set(0, Math.PI, 0); rig.updateMatrixWorld(true); teleportHead(-88.2, 1.3, -26.4); lastGood.copy(rig.position);
+  }
+}
+// ---------- BIG WIGGLES: the mascot that guards the way into Wiggle World ----------
+// It stands in front of the play tube, upstairs in the room at the end of the hall. Step into its room and it comes for
+// you: faster than walking, slower than a good run, and it turns wide, so you can juke round the soft-play pillars.
+// If it catches you, it's lights out and you wake up back in the safe store. It never leaves its room.
+const GUARD = { pos: new V3(80.8, 5, -23), yaw: -Math.PI/2, vel: new V3(), nap: 0, react: 0, on: false, g: null, parts: null, step: 0, growlT: 0 };
+const GROOM = { x0: 74.5, x1: 83.6, z0: -29.5, z1: -16.5, y: 5 };
+const GPILLARS = [[77.6, -25.6], [80.4, -26.8], [78.4, -20.4], [81.4, -19.4], [76.2, -22.6]];
+{
+  const g = new THREE.Group(), S = (c, sh = 30) => shiny(c, '#ffffff', sh);
+  const fur = wmat('#b48aff', ptex(64, 64, (c, w, h) => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(60,20,90,${Math.random()*0.25})`; c.fillRect(Math.random()*w, Math.random()*h, 1.5, 4); } }), 4);
+  const mesh = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  const body = mesh(new THREE.SphereGeometry(0.62, 20, 16), fur, 0, 1.35, 0); body.scale.set(1, 1.2, 0.85);
+  mesh(new THREE.SphereGeometry(0.44, 16, 12), S('#ffe0f0'), 0, 1.28, 0.2).scale.set(1, 1.2, 0.75);   // its belly
+  const head = new THREE.Group(); head.position.set(0, 2.25, 0); g.add(head);
+  mesh(new THREE.SphereGeometry(0.5, 20, 16), fur, 0, 0, 0, head);
+  const faceT = canvasTex(256, 256, (c, w, h) => {   // a huge fixed grin and two big glossy black eyes
+    c.clearRect(0, 0, w, h);
+    for (const s of [-1, 1]) { c.fillStyle = '#101018'; c.beginPath(); c.ellipse(w/2 + s*46, 92, 26, 34, 0, 0, 7); c.fill(); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(w/2 + s*46 - 8, 80, 7, 0, 7); c.fill(); }
+    c.fillStyle = '#2a0a1a'; c.beginPath(); c.moveTo(w*0.16, 150); c.quadraticCurveTo(w/2, 250, w*0.84, 150); c.quadraticCurveTo(w/2, 190, w*0.16, 150); c.fill();
+    c.fillStyle = '#ffffff'; for (let i = 0; i < 12; i++) { const x = w*0.2 + i*w*0.6/11, y = 150 + Math.sin(i/11*Math.PI)*26; c.fillRect(x - 6, y, 11, 14); }
+    c.fillStyle = '#ff7ab0'; for (const s of [-1, 1]) { c.globalAlpha = 0.5; c.beginPath(); c.arc(w/2 + s*92, 140, 20, 0, 7); c.fill(); } c.globalAlpha = 1;
+  });
+  const face = mesh(new THREE.SphereGeometry(0.505, 20, 16, Math.PI/2 - 0.9, 1.8, 0.6, 1.5), new THREE.MeshLambertMaterial({ map: faceT, transparent: true, alphaTest: 0.1 }), 0, 0, 0, head);
+  for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(0.16, 12, 10), fur, s*0.42, 0.36, 0, head); ear.scale.set(0.6, 1.4, 0.5); }
+  const hatT = canvasTex(128, 128, (c, w, h) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#ffd02a' : '#3a78ff'; c.fillRect(0, i*h/8, w, h/8); } });
+  const hat = mesh(new THREE.ConeGeometry(0.24, 0.6, 16), new THREE.MeshLambertMaterial({ map: hatT }), 0.08, 0.68, 0, head); hat.rotation.z = -0.15;
+  mesh(new THREE.SphereGeometry(0.07, 10, 8), S('#ff4ab0'), 0.13, 0.99, 0, head);
+  const limb = (x, y, len, r) => { const p = new THREE.Group(); p.position.set(x, y, 0); g.add(p); mesh(new THREE.CapsuleGeometry(r, len, 4, 10), fur, 0, -len/2 - r, 0, p); return p; };
+  const armL = limb(-0.66, 1.75, 0.9, 0.13), armR = limb(0.66, 1.75, 0.9, 0.13), legL = limb(-0.26, 0.75, 0.42, 0.17), legR = limb(0.26, 0.75, 0.42, 0.17);
+  for (const [a, s] of [[armL, -1], [armR, 1]]) { const hnd = mesh(new THREE.SphereGeometry(0.19, 12, 10), S('#ffffff', 50), 0, -1.2, 0, a); hnd.scale.set(1, 0.9, 1); a.rotation.z = s*0.15; }
+  for (const l of [legL, legR]) mesh(new THREE.SphereGeometry(0.22, 12, 10), S('#ff4ab0', 50), 0, -0.82, 0.08, l).scale.set(1, 0.6, 1.4);
+  g.scale.setScalar(1.12);
+  g.position.copy(GUARD.pos); g.rotation.y = GUARD.yaw; scene.add(g);
+  GUARD.g = g; GUARD.parts = { head, armL, armR, legL, legR, body };
+  // soft-play pillars to dodge round
+  const cols = ['#ff4a44', '#3a78ff', '#ffd02a', '#3ed060', '#a65aff'];
+  GPILLARS.forEach(([x, z], i) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.6, 18), shiny(cols[i], '#ffffff', 40)); m.position.set(x, 5 + 1.3, z); scene.add(m);
+    const c = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 10, 0, Math.PI*2, 0, Math.PI/2), shiny(cols[(i + 2) % 5], '#ffffff', 60)); c.position.set(x, 5 + 2.6, z); scene.add(c);
+    addBox(x, 5 + 1.55, z, 0.9, 3.1, 0.9, 'map');
+  });
+}
+const inGRoom = p => p.x > GROOM.x0 - 0.4 && p.x < GROOM.x1 + 1 && p.z > GROOM.z0 && p.z < GROOM.z1 && p.y > GROOM.y - 0.5 && p.y < GROOM.y + 4.6;
+function guardTick(dt) {
+  const G = GUARD, now = performance.now(), P = G.parts;
+  G.g.visible = curMap === 'mall';
+  if (curMap !== 'mall') return;
+  headWorld(tA);
+  const me = !!mode && !dead && !meMonster && !noclip() && !(ownerFly && (isOwner || isAdmin)) && inGRoom(tA);
+  let tx = 80.8, tz = -23, chase = false;
+  if (me && now > G.nap) {
+    if (!G.on) { G.on = true; G.react = now + 450; if (ac) { const t = ac.currentTime; tone('sawtooth', 120, 60, t, 0.9, 0.18, 700); tone('square', 240, 90, t, 0.5, 0.06, 1200); } }
+    if (now > G.react) { tx = tA.x; tz = tA.z; chase = true; }
+  } else G.on = false;
+  // steer: speeds up to 4.1 m/s while chasing, but can only turn so fast, so a sharp cut leaves it behind
+  const dx = tx - G.pos.x, dz = tz - G.pos.z, d = Math.hypot(dx, dz);
+  const want = chase ? 4.1 : d > 0.3 ? 1.6 : 0;
+  if (d > 0.05) {
+    const goal = Math.atan2(dx, dz); let dy = goal - G.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    G.yaw += clamp(dy, -3.2*dt, 3.2*dt);
+  }
+  const sp = Math.hypot(G.vel.x, G.vel.z), ns = sp + clamp(want - sp, -8*dt, 5*dt);
+  G.vel.set(Math.sin(G.yaw)*ns, 0, Math.cos(G.yaw)*ns);
+  G.pos.addScaledVector(G.vel, dt);
+  G.pos.x = clamp(G.pos.x, GROOM.x0 + 0.6, GROOM.x1 - 0.6); G.pos.z = clamp(G.pos.z, GROOM.z0 + 0.6, GROOM.z1 - 0.6);
+  for (const [px, pz] of GPILLARS) { const ex = G.pos.x - px, ez = G.pos.z - pz, e = Math.hypot(ex, ez); if (e < 1.05 && e > 0.001) { G.pos.x = px + ex/e*1.05; G.pos.z = pz + ez/e*1.05; } }
+  // a bouncy, bobbing waddle
+  G.step += dt*(2 + ns*2.2);
+  const sw = Math.sin(G.step)*clamp(ns/3, 0.1, 0.9);
+  P.legL.rotation.x = sw; P.legR.rotation.x = -sw; P.armL.rotation.x = chase ? -1.2 + sw*0.3 : -sw*0.8; P.armR.rotation.x = chase ? -1.2 - sw*0.3 : sw*0.8;
+  P.head.rotation.z = Math.sin(G.step*0.5)*0.12; P.head.rotation.x = chase ? 0.15 : 0;
+  G.g.position.set(G.pos.x, 5 + Math.abs(Math.sin(G.step))*0.08, G.pos.z); G.g.rotation.y = G.yaw;
+  if (chase && ac && (G.growlT -= dt) <= 0) { G.growlT = 1.2 + Math.random(); const t = ac.currentTime; tone('sawtooth', 90 + Math.random()*30, 55, t, 0.7, 0.1, 500); }
+  // caught
+  if (chase && Math.hypot(tA.x - G.pos.x, tA.z - G.pos.z) < 0.95) {
+    G.on = false; G.nap = now + 4000;
+    roarScare(1); hitFlash.material.color.set('#ffffff'); hitFlash.material.opacity = 0.6; for (const h of hands) pulse(h, 1, 700);
+    blackout.visible = true; blackout.material.opacity = 1;
+    respawn(); resyncBody();
+    flash('BIG WIGGLES CAUGHT YOU!', 'rgba(120,30,140,.9)');
+    G.pos.set(80.8, 5, -23);
+  }
+}
 function waysTick(dt) {
-  if (!mode || dead || meMonster) return; const p = TOY.head;
+  if (!mode || dead || meMonster) { if (GUARD.g) GUARD.g.visible = curMap === 'mall'; return; } const p = TOY.head;
   if (curMap === 'mall') {
+    guardTick(dt);
     { const b = performance.now() % 700 < 350; FUN.bulbA.color.set(b ? '#fff4c0' : '#6a3a10'); FUN.bulbB.color.set(b ? '#6a3a10' : '#fff4c0'); }   // (the bulbs chase each other round the signs)
     if (p.x > 60) WAYS.swirl.rotation.z -= dt*1.1;
     if (inRoom(p, 82.3, 84.6, 4.6, 8, -24.2, -21.8)) wayGo('play'); else if (inRoom(p, -90, -86.3, -0.5, 3.2, -30.4, -28.7)) wayGo('tv');
@@ -8255,7 +8572,8 @@ function toysTick(dt) {
 const MAPS = {
   mall: { name: 'STARLIGHT FUNPLEX', blurb: 'A GIANT FOOD COURT. IT IS STILL OPEN.', safeName: 'SAFE STORE', built: true, fog: 0.0085, hemi: 1.9, sky: 0.5,
           env: { bg: '#141c34', fog: '#4a577e', hs: '#fff8ec', hg: '#d2cbd0', sun: '#fff2dc', exp: 1.2 }, tick: funTick, bounds: { x0: -91, x1: 84.6, z0: -36, z1: 36, y0: -0.8, y1: 15.6 } },
-  play: { name: 'WIGGLE WORLD', blurb: 'A HUGE DARK INDOOR PLAY PLACE', safeName: 'PARTY ROOM', O: new V3(0, 0, 500), build: buildPlay, fog: 0.05, hemi: 0.5, sky: 0.2,
+  play: { name: 'WIGGLE WORLD', blurb: 'A GIANT PLAY PLACE. NOBODY CAME TO PICK YOU UP.', safeName: 'PARTY ROOM', O: new V3(0, 0, 500), build: buildPlay, fog: 0.006, hemi: 2.3, sky: 1.6,
+          env: { bg: '#f6e7f0', fog: '#f2e4f0', hs: '#fff6fb', hg: '#cbbfe0', sun: '#fff2e6', exp: 1.1 },
           mon: ['models/partygoer.glb', 2.35], headH: 2.05, mouth: [2.0, 0.35], rate: () => 1, anims: { idle: 'idle', walk: 'walk', run: 'run', kill: 'eating_meat' } },
   tv: { name: 'SUNNY STREET', blurb: 'A PERFECT DAY IN A TOWN THAT ISN\'T REAL', safeName: 'GREEN ROOM', O: new V3(0, 0, 1000), build: buildTV, fog: 0.007, hemi: 2.6, sky: 2.4,
         env: { bg: '#bfe0ff', fog: '#e6ecff', hs: '#dcecff', hg: '#a89c8c', sun: '#fff0cc', exp: 1.15 },
@@ -8272,7 +8590,7 @@ function buildMapNow(id) {
     M.group = K.g;
     M.boxes = boxes.slice();
     M.nodes = mapNodes(cfg.pts, cfg.links, cfg.safe, cfg.nodeR);   // (needs this map's walls in place)
-    Object.assign(M, { spawn: cfg.spawn, yaw: cfg.yaw, lkAt: cfg.lkAt, lantern: cfg.lantern, safe: cfg.safe, bounds: cfg.bounds, tick: cfg.tick || null });
+    Object.assign(M, { spawn: cfg.spawn, yaw: cfg.yaw, lkAt: cfg.lkAt, lantern: cfg.lantern, safe: cfg.safe, bounds: cfg.bounds, tick: cfg.tick || null, tramps: cfg.tramps || [] });
     exitDoor(id, ...cfg.board);
     M.built = true;
   } finally { boxes.length = 0; for (const b of saved) boxes.push(b); }
@@ -8309,7 +8627,7 @@ function setMap(id) {
   if (!MAPS[id]) id = 'mall';
   const M = MAPS[id];
   if (!M.built) buildMapNow(id);
-  curMap = id; store('cc_map', id);
+  curMap = id; store('cc_map', id); TRAMPS = M.tramps || []; if (GUARD.g) GUARD.g.visible = id === 'mall';
   boxes.length = 0; for (const b of M.boxes) boxes.push(b);
   NODES.length = 0; for (const n of M.nodes) NODES.push(n);
   SPAWN.copy(M.spawn); spawnYaw = M.yaw; mapLkAt = M.lkAt; safeName = M.safeName;
